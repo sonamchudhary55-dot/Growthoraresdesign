@@ -1,0 +1,105 @@
+:root{--navy:#0B2545;--navy2:#163A66;--foot:#071A33;--or:#F26B1D;--bg:#F5F7FA;--bd:#E6EAF0;--tx:#33415C;--mu:#5C6B80;--on:#C9D4E3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;font:400 16px/1.6 Inter,system-ui,sans-serif;color:var(--tx);background:#fff}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Inter,sans-serif;color:var(--navy);margin:0 0 12px;line-height:1.2}
+h1{font-weight:800;font-size:clamp(30px,5vw,46px)}
+h2{font-weight:800;font-size:clamp(26px,3.5vw,36px)}
+h3{font-weight:700;font-size:19px}
+p{margin:0 0 14px}
+.w{max-width:1200px;margin:0 auto;padding:0 20px}
+section{padding:48px 0}
+.alt{background:var(--bg)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:10px;font:600 16px Inter,sans-serif;text-decoration:none;border:2px solid transparent;cursor:pointer}
+.btn-or{background:var(--or);color:var(--navy)}
+.btn-or:hover{background:#ff7d33}
+.btn-ol{border-color:#fff;color:#fff;background:transparent}
+.btn-ol:hover{background:#ffffff1a}
+:focus-visible{outline:3px solid #7FB2FF;outline-offset:2px}
+.hd .btn{min-height:44px;padding:0 18px}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}
+.close{margin-top:24px;font-weight:500;color:var(--navy);max-width:760px}
+.ck{list-style:none;padding:0;margin:0}
+.ck li{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--bd);font-weight:500;color:var(--navy)}
+.ck svg{flex:none;width:22px;height:22px;stroke:var(--navy);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:2px}
+.price .btn{margin-top:auto;width:100%}
+.faq button:focus-visible{outline:3px solid #7FB2FF;border-radius:12px}
+form .btn{width:100%}
+@media(min-width:768px){
+section{padding:64px 0}
+}
+@media(min-width:1024px){
+section{padding:88px 0}
+}
+.prob{display:grid;gap:32px;align-items:start;text-align:center}
+.prob .close{margin:8px auto 0}
+.sbox{text-align:left}
+.prob h2{color:#111827}
+.prob .hl{color:#D9540C}
+.prob .close{color:#5B6578;font-weight:400}
+.sbox .ic{border-radius:0;background:transparent;width:44px;height:44px;margin-bottom:14px}
+.sbox .ic svg{width:40px;height:40px;stroke:#D9540C}
+.sbox.hot .ic svg{stroke:var(--navy)}
+.sbox.hot h3,.sbox.hot p,.sbox.hot .rd{color:var(--navy)}
+.sbox h3{font-size:17px}
+.sbox p{font-size:13.5px}
+.sbox .rd{background:transparent;padding:0;color:#C2410C}
+.sbox .rd::after{content:"\2192";margin-left:6px}
+.sbox .rd:hover{background:transparent;text-decoration:underline}
+.prob .txt h3{margin:18px 0 6px}
+.prob .txt h2{margin-bottom:8px}
+.prob .txt p{margin-bottom:6px}
+.svcgrid{display:grid;grid-template-columns:1fr;gap:22px;align-items:start;max-width:1000px;margin:0 auto}
+.sbox{position:relative;background:#fff;border-radius:28px 8px 28px 8px;padding:26px 22px;box-shadow:0 10px 30px rgba(11,37,69,.10);color:#111827;font-weight:500}
+.sbox.hot{background:var(--or)}
+.sbox .ic,dialog .ic{width:56px;height:56px;border-radius:50%;background:#FFE9DB;display:flex;align-items:center;justify-content:center;margin-bottom:16px}
+.sbox .ic svg,dialog .ic svg{width:28px;height:28px;fill:none;stroke:#D9540C;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sbox h3{margin:0 0 8px;color:#111827}
+.sbox p{font-size:14px;color:#3B4558;margin:0 0 14px}
+.sbox .rd{all:unset;box-sizing:border-box;cursor:pointer;font:600 13px Inter,sans-serif;color:#C2410C;background:#FFE9DB;border-radius:99px;padding:0 18px;display:inline-flex;align-items:center;min-height:44px}
+.sbox .rd:hover{background:#FFDCC7}
+.sbox .rd:focus-visible{outline:3px solid #7FB2FF;outline-offset:2px}
+dialog{border:0;border-radius:16px;padding:28px;max-width:460px;width:calc(100% - 32px);color:var(--tx);background:#fff}
+dialog::backdrop{background:rgba(7,26,51,.6)}
+dialog .ck{margin:12px 0 20px}
+dialog .ck li{padding:10px 0}
+dialog .btn{width:100%}
+.dx{position:absolute;top:10px;right:10px;width:44px;height:44px;border:0;border-radius:50%;background:var(--bg);font-size:24px;line-height:1;cursor:pointer;color:var(--navy)}
+.sbox[hidden]{display:none}
+.btn-nv{border-color:var(--navy);color:var(--navy);background:transparent}
+.btn-nv:hover{background:#0B25450d}
+.more{display:flex;width:max-content;margin:28px auto 0}
+@media(min-width:768px){
+.svcgrid{grid-template-columns:1fr 1fr}
+}
+@media(min-width:1024px){
+.svcgrid{grid-template-columns:repeat(3,1fr)}
+.sbox:nth-child(3n+2){margin-top:56px}
+}
+.svcgrid .sbox{position:relative;background:#fff;border:1px solid var(--bd);border-radius:8px 20px 8px 20px;padding:18px 18px 8px;box-shadow:0 4px 16px rgba(11,37,69,.08)}
+.svcgrid .sbox::before,.svcgrid .sbox::after{content:"";position:absolute;width:30px;height:30px;border:2.5px solid var(--or);pointer-events:none}
+.svcgrid .sbox::before{top:-1px;right:-1px;border-left:0;border-bottom:0;border-radius:0 20px 0 0}
+.svcgrid .sbox::after{bottom:-1px;left:-1px;border-right:0;border-top:0;border-radius:0 0 0 20px}
+.svcgrid .sbox.hot{background:var(--or);border-color:var(--or)}
+.svcgrid .sbox.hot::before,.svcgrid .sbox.hot::after{border-color:var(--navy)}
+.svcgrid .sbox .ic{width:42px;height:42px;border-radius:10px;background:var(--or);margin-bottom:10px}
+.svcgrid .sbox .ic svg{width:22px;height:22px;stroke:#fff}
+.svcgrid .sbox.hot .ic{background:#fff}
+.svcgrid .sbox.hot .ic svg{stroke:var(--navy)}
+.svcgrid .sbox h3{font-size:16px;margin:0 0 4px}
+.svcgrid .sbox p{font-size:13px;line-height:1.5;font-weight:400;color:#6B7688;margin:0 0 2px}
+.svcgrid .sbox.hot p{color:var(--navy)}
+.svcgrid .sbox .rd{background:transparent;padding:0;border-radius:0;min-height:44px;font-size:12px;color:var(--navy)}
+.svcgrid .sbox .rd:hover{background:transparent;text-decoration:underline}
+.svcgrid .sbox{transition:background .2s,border-color .2s}
+.svcgrid .sbox:hover,.svcgrid .sbox:focus-within{background:var(--or);border-color:var(--or)}
+.svcgrid .sbox:hover::before,.svcgrid .sbox:hover::after,.svcgrid .sbox:focus-within::before,.svcgrid .sbox:focus-within::after,.svcgrid .sbox.hot::before,.svcgrid .sbox.hot::after{border-color:#fff}
+.svcgrid .sbox:hover .ic,.svcgrid .sbox:focus-within .ic{background:#fff}
+.svcgrid .sbox:hover .ic svg,.svcgrid .sbox:focus-within .ic svg,.svcgrid .sbox.hot .ic svg{stroke:#111}
+.svcgrid .sbox h3,.svcgrid .sbox.hot h3,.svcgrid .sbox .rd,.svcgrid .sbox.hot .rd,.svcgrid .sbox:hover p,.svcgrid .sbox:focus-within p,.svcgrid .sbox.hot p{color:#111}
+@media(prefers-reduced-motion:reduce){
+.svcgrid .sbox{transition:none}
+}
+@media(prefers-reduced-motion:reduce){
+html{scroll-behavior:auto}
+}

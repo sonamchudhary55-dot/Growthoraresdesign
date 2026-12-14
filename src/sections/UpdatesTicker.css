@@ -1,0 +1,327 @@
+.updates-section {
+  position: relative;
+  z-index: 20;
+  overflow: hidden;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(to right, #070d1e, #0d1836, #070d1e);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.updates-inner {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  width: 100%;
+}
+
+.updates-label {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 16px;
+  background: linear-gradient(to right, #e64a19, #f97316);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.updates-ping-wrap {
+  position: relative;
+  display: flex;
+  width: 8px;
+  height: 8px;
+}
+
+.updates-ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: #ffffff;
+  opacity: 0.75;
+  animation: breakingPing 1.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.updates-dot-core {
+  position: relative;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #ffffff;
+}
+
+.updates-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.updates-content {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  white-space: nowrap;
+  animation: tickerMove 34s linear infinite;
+}
+
+.updates-content:hover {
+  animation-play-state: paused;
+}
+
+.updates-group {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 32px;
+  padding: 0 16px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.update-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-title {
+  font-weight: 800;
+  color: #fb923c;
+}
+
+.update-desc {
+  color: #e2e8f0;
+  font-weight: 500;
+}
+
+.update-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fdba74;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.update-cta:hover {
+  background: rgba(249, 115, 22, 0.3);
+  color: #ffffff;
+}
+
+.update-sep {
+  color: #475569;
+  margin-left: 16px;
+}
+
+@keyframes tickerMove {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (max-width: 600px) {
+  .updates-inner {
+    height: 40px;
+  }
+
+  .updates-label {
+    padding: 0 12px;
+    font-size: 11px;
+  }
+
+  .updates-group {
+    font-size: 12px;
+    gap: 24px;
+  }
+
+  .update-cta {
+    font-size: 11px;
+    padding: 2px 9px;
+  }
+}
+
+/* ===== Growthora Business Suchna Breaking Updates Ticker ===== */
+.breaking-section {
+  background: #0b1320;
+  color: #ffffff;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid #1e293b;
+  padding: 9px 16px;
+  overflow: hidden;
+  user-select: none;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.breaking-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.breaking-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #e05626;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(224, 86, 38, 0.35);
+}
+
+.breaking-ping-wrap {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.breaking-ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.75);
+  animation: breakingPing 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.breaking-dot-core {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+@keyframes breakingPing {
+  75%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.breaking-track {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+}
+
+.breaking-content {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  animation: tickerMove 38s linear infinite;
+}
+
+.breaking-content:hover {
+  animation-play-state: paused;
+}
+
+.breaking-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  font-size: 12px;
+  color: #e2e8f0;
+  transition: color 0.2s ease;
+}
+
+.breaking-item:hover .breaking-text {
+  color: #fbbf24;
+}
+
+.breaking-source {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #431407;
+  color: #fb923c;
+  border: 1px solid rgba(154, 52, 18, 0.8);
+  line-height: 1.3;
+}
+
+.breaking-time {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.breaking-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: #f1f5f9;
+  transition: color 0.2s ease;
+}
+
+.breaking-sep {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #f59e0b;
+  margin: 0 10px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .breaking-section {
+    padding: 8px 10px;
+  }
+
+  .breaking-inner {
+    gap: 8px;
+  }
+
+  .breaking-badge {
+    font-size: 9.5px;
+    padding: 5px 9px;
+    gap: 6px;
+  }
+
+  .breaking-item {
+    gap: 6px;
+  }
+
+  .breaking-source {
+    font-size: 9px;
+    padding: 2px 5px;
+  }
+
+  .breaking-text {
+    font-size: 11px;
+  }
+}

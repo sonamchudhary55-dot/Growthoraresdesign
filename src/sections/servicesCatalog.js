@@ -1,0 +1,195 @@
+export const PRACTICES = [
+  {
+    id: 1,
+    code: "01",
+    name: "Registration",
+    heading: "Registration Advisory",
+    icon: "building",
+    path: "https://growthora.co.in/services/registration",
+    description:
+      "Set up your business the right way with complete registration support — Pvt Ltd, LLP, OPC, GST, Udyam, and GeM portal onboarding.",
+    lines: ["Registration"],
+    items: [
+      "Private Limited Company",
+      "LLP & OPC Setup",
+      "Udyam Registration",
+      "GeM Portal Onboarding",
+      "GST Registration",
+      "Other Entity Structures",
+    ],
+  },
+  {
+    id: 2,
+    code: "02",
+    name: "Finance & Funding",
+    heading: "Finance & Funding Advisory",
+    icon: "bank",
+    path: "https://growthora.co.in/services/finance-funding",
+    description:
+      "Access suitable funding opportunities with expert advisory support — CGTMSE collateral-free loans, PMEGP subsidies, and investor readiness.",
+    lines: ["Finance &", "Funding"],
+    items: [
+      "Collateral-Free MSME Loans (CGTMSE)",
+      "PMEGP Government Subsidies",
+      "Working Capital & CC Limits",
+      "DPR & CMA Project Reports",
+      "Term Loans & Machinery Finance",
+      "Startup Seed Grants & Equity",
+    ],
+  },
+  {
+    id: 3,
+    code: "03",
+    name: "Certifications",
+    heading: "Certifications & Accreditations",
+    icon: "award",
+    path: "https://growthora.co.in/services/certifications",
+    description:
+      "Gain customer trust and tender eligibility with essential quality benchmarks, international ISO accreditations, and food safety licencing.",
+    lines: ["Certifications"],
+    items: [
+      "ISO 9001 / 14001 / 45001 Standards",
+      "ZED Certification (Bronze, Silver, Gold)",
+      "CE & GMP International Compliance",
+      "FSSAI Food Licensing & Filing",
+      "BIS & ISI Quality Product Marks",
+      "Environmental & Green Accreditations",
+    ],
+  },
+  {
+    id: 4,
+    code: "04",
+    name: "Branding",
+    heading: "Branding & Market Identity",
+    icon: "zap",
+    path: "https://growthora.co.in/services/branding",
+    description:
+      "Build an enduring corporate identity with trademark protection, brand design, packaging solutions, and high-impact digital presence.",
+    lines: ["Branding"],
+    items: [
+      "Brand Identity & Logo Systems",
+      "Trademark Filing & IP Protection",
+      "Product Packaging & Label Design",
+      "Brand Style Guidelines & Collateral",
+      "Website & Digital Brand Presence",
+      "Corporate Positioning & Narrative",
+    ],
+  },
+  {
+    id: 5,
+    code: "05",
+    name: "Legal & CA",
+    heading: "Legal & Chartered Advisory",
+    icon: "shield",
+    path: "https://growthora.co.in/services/legal-ca",
+    description:
+      "Stay fully compliant with comprehensive corporate law structuring, contract drafting, statutory RoC filings, income tax, and regular compliance.",
+    lines: ["Legal & CA"],
+    items: [
+      "Statutory Audit & Tax Advisory",
+      "Founders Agreement & Contracts",
+      "Annual RoC & Secretarial Filings",
+      "Corporate Restructuring & Advisory",
+      "Notice Resolution & Legal Scrutiny",
+      "Transfer Pricing & Direct Tax",
+    ],
+  },
+  {
+    id: 6,
+    code: "06",
+    name: "Operations",
+    heading: "Operations & Process Excellence",
+    icon: "file",
+    path: "https://growthora.co.in/services/operations",
+    description:
+      "Streamline standard operating procedures (SOPs), automate repetitive workflows, optimize supply chains, and implement custom ERP systems.",
+    lines: ["Operations"],
+    items: [
+      "Standard Operating Procedures (SOPs)",
+      "Workflow & Process Automation",
+      "Supply Chain & Inventory Optimization",
+      "Cloud ERP Advisory & Selection",
+      "Quality Management Systems (QMS)",
+      "Productivity & Cost Reduction",
+    ],
+  },
+  {
+    id: 7,
+    code: "07",
+    name: "MSME Benefits",
+    heading: "MSME Benefits & Subsidies",
+    icon: "check",
+    path: "https://growthora.co.in/services/msme-benefits",
+    description:
+      "Unlock government capital subsidies, interest subvention, concessional industrial electricity tariffs, and tender fee exemptions.",
+    lines: ["MSME", "Benefits"],
+    items: [
+      "Capital Investment Subsidies (CLCS)",
+      "Concessional Industrial Power Tariff",
+      "Public Procurement Tender Exemptions",
+      "State Industrial Policy Incentives",
+      "Interest Subvention Schemes",
+      "Cluster Development Schemes",
+    ],
+  },
+  {
+    id: 8,
+    code: "08",
+    name: "IPO",
+    heading: "SME IPO Advisory",
+    icon: "chart",
+    path: "https://growthora.co.in/services/ipo",
+    description:
+      "Transition from private enterprise to public entity with end-to-end SME IPO advisory, DRHP filing, merchant banker coordination, and roadshows.",
+    lines: ["IPO"],
+    items: [
+      "BSE SME & NSE Emerge Feasibility",
+      "DRHP Drafting & Regulatory Filing",
+      "Merchant Banker & Underwriter Liaison",
+      "Financial Restructuring & Capital Prep",
+      "Institutional Roadshows & Marketing",
+      "Post-Listing Corporate Governance",
+    ],
+  },
+  {
+    id: 9,
+    code: "09",
+    name: "Valuation",
+    heading: "Enterprise Valuation Advisory",
+    icon: "globe",
+    path: "https://growthora.co.in/services/valuation",
+    description:
+      "Certified enterprise valuation reports under Companies Act, Income Tax Rules, FEMA, and IBBI Registered Valuers for fundraising & mergers.",
+    lines: ["Valuation"],
+    items: [
+      "IBBI Registered Valuer Reports",
+      "Discounted Cash Flow (DCF) Models",
+      "FEMA & FDI Fair Value Certifications",
+      "Income Tax Rule 11UA Valuations",
+      "Share Swap & M&A Ratio Analysis",
+      "ESOP Valuation & Allocation",
+    ],
+  },
+];
+
+export const BUSINESS_STAGES = [
+  "Pre-revenue / Idea stage",
+  "Early revenue & validation (0 - 50L)",
+  "Growth stage & scaling (50L - 5 Cr)",
+  "Established enterprise (5 Cr+)",
+];
+
+export const CONSULT_COVERAGE = [
+  "Understand your business and goals",
+  "Guide on relevant schemes and funding options",
+  "Help with registrations and compliance",
+  "Share a realistic roadmap and timelines",
+  "Answer your specific questions",
+];
+
+export const CONSULT_STATS = [
+  { value: "97%", label: "Funding success rate", sub: "Proven Track Record" },
+  { value: "2,173+", label: "Businesses supported", sub: "Across 28+ States" },
+  { value: "₹190Cr+", label: "Funding facilitated", sub: "Grants & Subsidies" },
+  { value: "30 min", label: "Free first call", sub: "Zero Obligations" },
+];

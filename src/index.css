@@ -1,0 +1,29 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  overscroll-behavior: none;
+  touch-action: pan-y;
+  max-width: 100%;
+}
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  min-width: 320px;
+  overflow-x: clip;
+  overscroll-behavior: none;
+  touch-action: pan-y;
+  max-width: 100%;
+}
+
+button, a, input, select {
+  font-family: inherit;
+  touch-action: manipulation;
+}
