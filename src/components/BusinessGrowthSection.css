@@ -1,0 +1,347 @@
+/* ==========================================================================
+   Growthora Advisory - Compact Business Growth Diagram Section
+   Container: max 1200px, vertical padding 48-56px, horizontal padding 18/24px.
+   Desktop: 48% left / 52% right with 44px gap, vertically centered.
+   Mobile: Single column (Heading & Description -> Infographic -> Benefits & CTAs).
+   ========================================================================== */
+
+.bgs-section {
+  position: relative;
+  background: #ffffff;
+  padding: 48px 0;
+  overflow-x: clip;
+}
+
+.bgs-deco {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bgs-deco-tr {
+  top: 0;
+  right: 0;
+  width: 160px;
+  height: auto;
+  opacity: 0.7;
+}
+
+.bgs-container {
+  position: relative;
+  z-index: 1;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 18px;
+}
+
+.bgs-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 22px;
+  align-items: center;
+}
+
+.bgs-intro,
+.bgs-details {
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bgs-section.is-visible .bgs-intro,
+.bgs-section.is-visible .bgs-details {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.bgs-section.is-visible .bgs-details {
+  transition-delay: 60ms;
+}
+
+.bgs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #FFF7ED;
+  border: 1px solid #FED7AA;
+  color: #C2410C;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+.bgs-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #F97316;
+  flex: none;
+}
+
+.bgs-intro h2 {
+  font-family: "Bricolage Grotesque", Figtree, system-ui, sans-serif;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #111827;
+  margin: 0 0 12px;
+}
+
+.bgs-accent {
+  color: #F97316;
+}
+
+.bgs-desc {
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: #4B5563;
+  max-width: 500px;
+  margin: 0;
+}
+
+/* Infographic: transparent on white, no border or heavy shadows */
+.bgs-media {
+  margin: 0 auto;
+  padding: 0;
+  width: 100%;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bgs-section.is-visible .bgs-media {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.bgs-media img {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  object-fit: contain;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* Four key benefits */
+.bgs-benefits {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 22px;
+  display: grid;
+  gap: 11px;
+}
+
+.bgs-benefits li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #111827;
+}
+
+.bgs-check {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  background: #FFF7ED;
+  border: 1px solid #FDBA74;
+  color: #F97316;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Compact CTA Buttons */
+.bgs-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bgs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 9px;
+  font-family: Figtree, Inter, system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
+}
+
+.bgs-btn-primary {
+  background: #F97316;
+  border: 1.5px solid #F97316;
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(249, 115, 22, 0.16);
+}
+
+.bgs-btn-primary:hover {
+  background: #EA580C;
+  border-color: #EA580C;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(249, 115, 22, 0.22);
+}
+
+.bgs-btn-arrow {
+  display: inline-block;
+  transition: transform 200ms ease;
+}
+
+.bgs-btn-primary:hover .bgs-btn-arrow {
+  transform: translateX(4px);
+}
+
+.bgs-btn-secondary {
+  background: #ffffff;
+  border: 1.5px solid #D1D5DB;
+  color: #111827;
+}
+
+.bgs-btn-secondary:hover {
+  border-color: #F97316;
+  background: #FFF7ED;
+  color: #C2410C;
+  transform: translateY(-1px);
+}
+
+.bgs-btn:focus-visible {
+  outline: 3px solid #111827;
+  outline-offset: 2px;
+}
+
+@media (min-width: 560px) {
+  .bgs-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+
+/* Tablet: >= 768px */
+@media (min-width: 768px) {
+  .bgs-section {
+    padding: 52px 0;
+  }
+
+  .bgs-container {
+    padding: 0 24px;
+  }
+
+  .bgs-intro h2 {
+    font-size: 30px;
+  }
+
+  .bgs-media img {
+    max-width: 400px;
+  }
+}
+
+/* Laptop: >= 1024px (48% left / 52% right, 44px gap) */
+@media (min-width: 1024px) {
+  .bgs-section {
+    padding: 56px 0;
+  }
+
+  .bgs-grid {
+    grid-template-columns: 48fr 52fr;
+    column-gap: 44px;
+    row-gap: 18px;
+    align-items: center;
+  }
+
+  .bgs-intro {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+    transform: translateX(-10px);
+  }
+
+  .bgs-details {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    transform: translateX(-10px);
+  }
+
+  .bgs-section.is-visible .bgs-intro,
+  .bgs-section.is-visible .bgs-details {
+    transform: translateX(0);
+  }
+
+  .bgs-media {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .bgs-intro h2 {
+    font-size: 33px;
+  }
+
+  .bgs-media img {
+    max-width: 460px;
+  }
+}
+
+/* Desktop: >= 1280px */
+@media (min-width: 1280px) {
+  .bgs-section {
+    padding: 60px 0;
+  }
+
+  .bgs-intro h2 {
+    font-size: 36px;
+  }
+
+  .bgs-media img {
+    max-width: 500px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bgs-intro,
+  .bgs-details,
+  .bgs-media,
+  .bgs-btn,
+  .bgs-btn-arrow {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .bgs-btn:hover,
+  .bgs-btn-primary:hover .bgs-btn-arrow {
+    transform: none;
+  }
+}

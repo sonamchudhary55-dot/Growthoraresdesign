@@ -1,28 +1,87 @@
 import { useEffect, useRef } from "react";
 import { SERVICES } from "./data";
 import { SERVICE_DETAILS } from "./serviceDetailsData";
+import RelatedServices from "../components/RelatedServices";
+import CustomSoftware3DHero from "../components/CustomSoftware3DHero";
 import img1 from "../assets/website-dev-hero.png";
-import img2 from "../assets/imgg2.webp";
-import img3 from "../assets/imgg3.webp";
-import img4 from "../assets/imgg4.webp";
+import img2 from "../assets/dm/imgg2.webp";
+import img3 from "../assets/dm/imgg3.webp";
+import img4 from "../assets/dm/imgg4.webp";
 import img5 from "../assets/imgg5.webp";
 import img6 from "../assets/imgg6.webp";
 import img7 from "../assets/imgg7.webp";
 import img8 from "../assets/imgg8.webp";
-import img9 from "../assets/imgg9.webp";
-import img10 from "../assets/imgg10.webp";
-import img11 from "../assets/Growthoraimg.webp";
+import img9 from "../assets/dm/imgg9.webp";
+import img10 from "../assets/dm/imgg10.webp";
+import img11 from "../assets/dm/Growthoraimg.webp";
 import img12 from "../assets/consultant.webp";
 import img13 from "../assets/img7.jpg";
 import img14 from "../assets/img20.webp";
 import whyWebImg from "../assets/why-growthora-web.jpg";
 import whyBrainImg from "../assets/why-growthora-brain.jpg";
+import whySeoCoreImg from "../assets/why-growthora-seo-core.png";
+import whyDmCoreImg from "../assets/why-growthora-dm-core.png";
+import whyMobileCoreImg from "../assets/why-growthora-mobile-core.webp";
+import brandingHeroImg from "../assets/branding-graphic-hero.png";
+import brandingWhyImg from "../assets/branding-graphic-why.png";
+import whyBrandingCoreImg from "../assets/why-growthora-branding-core.png";
+import ecommerceHeroImg from "../assets/ecommerce-hero.png";
+import ecommerceWhyImg from "../assets/ecommerce-why.png";
+import whyEcommerceCoreImg from "../assets/why-growthora-ecommerce-core.png";
+import contentHeroImg from "../assets/content-creation-hero.png";
+import contentWhyImg from "../assets/content-creation-why.png";
+import whyContentCoreImg from "../assets/why-growthora-content-core.png";
+import uiuxHeroImg from "../assets/uiux-hero.png";
+import uiuxWhyImg from "../assets/uiux-why.png";
+import whyUiuxCoreImg from "../assets/why-growthora-uiux-core.png";
+import digitalConsultingHeroImg from "../assets/digital-consulting-hero.png";
+import digitalConsultingWhyImg from "../assets/digital-consulting-why.png";
+import whyConsultingCoreImg from "../assets/why-growthora-consulting-core.png";
+import socialMediaHeroImg from "../assets/social-media-hero.png";
+import socialMediaWhyImg from "../assets/social-media-why.png";
+import whySocialCoreImg from "../assets/why-growthora-social-core.png";
+import customSoftwareWhyImg from "../assets/custom-software-why.png";
+import whyCustomCoreImg from "../assets/why-growthora-custom-core.png";
 import "./ServiceDetailPage.css";
 
 const HERO_PHOTOS = [img1, img2, img3, img4, img5, img6, img7, img8, img9, img10, img11, img12, img13, img14];
+const HERO_PHOTOS_BY_TITLE = {
+  "Branding & Graphic Design": brandingHeroImg,
+  "UI/UX Design": uiuxHeroImg,
+  "E-Commerce Solutions": ecommerceHeroImg,
+  "Custom Software": img9,
+  "Social Media Management": socialMediaHeroImg,
+  "Content Creation": contentHeroImg,
+  "Digital Consulting": digitalConsultingHeroImg,
+};
 const WHY_PHOTOS = [whyWebImg, img9, img10, img11, img12, img13, img14, img1, img2, img3, img4, img5, img6, img7];
+const WHY_PHOTOS_BY_TITLE = {
+  "Branding & Graphic Design": brandingWhyImg,
+  "UI/UX Design": uiuxWhyImg,
+  "E-Commerce Solutions": ecommerceWhyImg,
+  "Custom Software": customSoftwareWhyImg,
+  "Social Media Management": socialMediaWhyImg,
+  "Content Creation": contentWhyImg,
+  "Digital Consulting": digitalConsultingWhyImg,
+};
+const CORE_PHOTOS = {
+  "SEO & Organic Growth": whySeoCoreImg,
+  "SEO Services": whySeoCoreImg,
+  "Digital Marketing": whyDmCoreImg,
+  "Mobile App Development": whyMobileCoreImg,
+  "Branding & Graphic Design": whyBrandingCoreImg,
+  "UI/UX Design": whyUiuxCoreImg,
+  "E-Commerce Solutions": whyEcommerceCoreImg,
+  "Custom Software": whyCustomCoreImg,
+  "Social Media Management": whySocialCoreImg,
+  "Content Creation": whyContentCoreImg,
+  "Digital Consulting": whyConsultingCoreImg,
+};
 
-export default function ServiceDetailPage({ serviceKey }) {
+export default function ServiceDetailPage({
+  serviceKey,
+  onSelectService,
+}) {
   const rootRef = useRef(null);
   const idx = typeof serviceKey === "number" ? serviceKey : SERVICES.findIndex((x) => x.title === serviceKey);
   const base = idx >= 0 ? SERVICES[idx] : null;
@@ -54,7 +113,7 @@ export default function ServiceDetailPage({ serviceKey }) {
     );
     targets.forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [title]);
+  }, [serviceKey, title]);
 
   return (
     <div className="sdp" ref={rootRef}>
@@ -95,12 +154,20 @@ export default function ServiceDetailPage({ serviceKey }) {
             </div>
           </div>
 
-          <div className="sdp-hero-media sdp-float">
-            <img
-              className="sdp-hero-photo-full"
-              src={HERO_PHOTOS[photoIdx]}
-              alt={s.title}
-            />
+          <div
+            className={`sdp-hero-media${
+              s.title === "Custom Software" ? " sdp-hero-media-3d" : " sdp-float"
+            }`}
+          >
+            {s.title === "Custom Software" ? (
+              <CustomSoftware3DHero />
+            ) : (
+              <img
+                className="sdp-hero-photo-full"
+                src={HERO_PHOTOS_BY_TITLE[s.title] || HERO_PHOTOS[photoIdx]}
+                alt={s.title}
+              />
+            )}
           </div>
         </div>
       </section>
@@ -118,8 +185,10 @@ export default function ServiceDetailPage({ serviceKey }) {
         <div className="w sdp-why-grid">
           <div className="sdp-why-media">
             <img
-              src={WHY_PHOTOS[photoIdx]}
+              src={WHY_PHOTOS_BY_TITLE[s.title] || WHY_PHOTOS[photoIdx]}
               alt={`Why Choose Growthora for ${s.title}`}
+              loading="lazy"
+              decoding="async"
             />
           </div>
           <div>
@@ -140,10 +209,12 @@ export default function ServiceDetailPage({ serviceKey }) {
 
       <section className="sdp-section sdp-alt sdp-reveal">
         <div className="w">
-          <h2>What&apos;s Included in {s.title}</h2>
-          <p className="sdp-sub">
-            Every engagement is structured around measurable enquiries, clean execution, and full transparency.
-          </p>
+          <div className="sdp-sec-head-center">
+            <h2>What&apos;s Included in {s.title}</h2>
+            <p className="sdp-sub">
+              Every engagement is structured around measurable enquiries, clean execution, and full transparency.
+            </p>
+          </div>
           <div className="sdp-scope-grid">
             {extra.scope.map((item, idx) => (
               <div key={item} className="sdp-scope-item">
@@ -157,10 +228,12 @@ export default function ServiceDetailPage({ serviceKey }) {
 
       <section className="sdp-section sdp-alt sdp-reveal">
         <div className="w">
-          <h2>How Growthora Delivers {s.title}</h2>
-          <p className="sdp-sub">
-            Built for Indian startups, MSMEs, and growing brands — transparent execution with measurable business outcomes.
-          </p>
+          <div className="sdp-sec-head-center">
+            <h2>How Growthora Delivers {s.title}</h2>
+            <p className="sdp-sub">
+              Built for Indian startups, MSMEs, and growing brands — transparent execution with measurable business outcomes.
+            </p>
+          </div>
           <div className="sdp-grid">
             {(extra.process || [
               ["Discovery & Audit", `We review your current ${s.title.toLowerCase()} setup and map the fastest wins.`],
@@ -191,8 +264,10 @@ export default function ServiceDetailPage({ serviceKey }) {
         <div className="w sdp-why-grid">
           <div className="sdp-why-media">
             <img
-              src={whyBrainImg}
+              src={CORE_PHOTOS[s.title] || whyBrainImg}
               alt={`${s.title} core at Growthora`}
+              loading="lazy"
+              decoding="async"
             />
           </div>
           <div>
@@ -243,6 +318,12 @@ export default function ServiceDetailPage({ serviceKey }) {
           </div>
         </div>
       </section>
+
+      <RelatedServices
+        key={s.title}
+        serviceKey={serviceKey}
+        onSelectService={onSelectService}
+      />
 
       <section id="sdp-audit" className="sdp-cta">
         <div className="w sdp-cta-box">

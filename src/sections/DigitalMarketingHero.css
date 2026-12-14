@@ -10,14 +10,14 @@
   --dmh-bd: #E6EAF0;
   background: #fff;
   color: var(--dmh-tx);
-  padding: 48px 0;
+  padding: 44px 0;
   font: 400 16px/1.6 Inter, system-ui, sans-serif;
   box-sizing: border-box
 }
 
 @media(min-width:768px) {
   .dmh {
-    padding: 88px 0
+    padding: 56px 0
   }
 }
 
@@ -35,10 +35,16 @@
 .dmh-wrap {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 18px;
   display: grid;
-  gap: 40px;
+  gap: 36px;
   align-items: center
+}
+
+@media(min-width:768px) {
+  .dmh-wrap {
+    padding: 0 24px
+  }
 }
 
 @media(min-width:900px) {
@@ -57,7 +63,7 @@
 
 .dmh h1 {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  font-size: clamp(2rem, 5vw, 3rem);
+  font-size: clamp(1.75rem, 3.8vw, 2.85rem);
   font-weight: 800;
   line-height: 1.2;
   color: var(--dmh-navy);
@@ -80,10 +86,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  padding: 0 22px;
-  border-radius: 10px;
-  font: 600 16px Inter, sans-serif;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 9px;
+  font: 600 14.5px Inter, sans-serif;
   text-decoration: none;
   border: 2px solid transparent;
   cursor: pointer

@@ -1,3 +1,5 @@
+import { SERVICES_CONFIG } from './servicesConfig';
+
 export const FAQS = [
 ["What does a digital marketing agency do?","A digital marketing agency helps a business get found and chosen online. This includes SEO, paid ads on Google and Meta, social media, content and websites, all planned around getting more enquiries and sales."],
 ["How much do digital marketing services cost in India?","It depends on the services and your ad budget. Small businesses usually start with one or two channels and expand later. Growthora shares a custom quote after a free audit, and ad spend is paid directly to Google or Meta."],
@@ -7,35 +9,15 @@ export const FAQS = [
 ["Do you work with businesses outside Jaipur?","Yes. Our office is in Jaipur and we work with clients across India through calls, WhatsApp and video meetings."],
 ["Will I own my ad accounts and website?","Yes. Ad accounts, Google Business Profile and website stay in your name. You keep full access at all times."],
 ["Do you have long-term contracts?","No. Our plans are monthly. We recommend giving SEO at least 3 months, but you are never locked in."]];
-const S = [
-["Website Development","Fast, mobile-friendly websites built to turn visitors into enquiries.",'<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 9h18M8 21h8"/>'],
-["SEO & Organic Growth","Search-focused pages and fixes so the right buyers can find you on Google.",'<circle cx="11" cy="11" r="6"/><path d="M16 16l4.5 4.5"/>'],
-["Digital Marketing","SEO, ads, social media and content planned together for your budget.",'<path d="M4 10v4h3l8 4V6l-8 4H4z"/><path d="M18 9a4 4 0 0 1 0 6"/>'],
-["Mobile App Development","Android and iOS apps planned around how your customers use their phones.",'<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>'],
-["Branding & Graphic Design","Logos, brand kits and creatives that keep your business looking consistent.",'<path d="M12 3l8 6-8 12L4 9l8-6z"/>'],
-["UI/UX Design","Clear screens and flows that make your website or app easy to use.",'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M3 10h6"/>'],
-["E-Commerce Solutions","Online stores set up for products, payments and order management.",'<circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/><path d="M3 4h3l2.5 11H18L20 8H7"/>'],
-["AI & Business Automation","Simple automation for follow-ups, reports and repeat tasks.",'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'],
-["Custom Software","Software built around the way your business already works.",'<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'],
-["Social Media Management","Calendars, posts, reels and page management for your social channels.",'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-4M8.2 13l7.6 4"/>'],
-["Event Management","Planning and promotion support for business events and launches.",'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
-["Educational Solutions","Digital support for schools, coaching centres and training businesses.",'<path d="M2 9l10-5 10 5-10 5L2 9z"/><path d="M6 11.5V16c3 2.5 9 2.5 12 0v-4.5"/>'],
-["Content Creation","Blogs, copy, scripts and creatives written for your customers first.",'<path d="M6 3h9l4 4v14H6V3z"/><path d="M9 12h7M9 16h7"/>'],
-["Digital Consulting","Practical guidance on which digital channels fit your business stage.",'<path d="M4 5h16v11H9l-5 4V5z"/>']];
+
 const I = ['<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 12l-2 2 2 2M14 12l2 2-2 2"/>','<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20.5 20.5l-5.4-5.4M7.5 12.5l2-2.5 1.5 1.5 2.5-3.5"/>','<path d="M3 10v4h3l7 4V6L6 10H3z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>','<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10 7h4v4h-4zM10.5 16h3"/>','<path d="M12 3l5 7-5 11-5-11 5-7z"/><circle cx="12" cy="10.5" r="1.5"/><path d="M12 12v9"/>','<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M13 12l7 3-3 1-1 3-3-7z"/>','<path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>','<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4M10.5 12h3"/>','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 10l3 2-3 2M12 15h5"/>','<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>','<path d="M2 9l10-5 10 5-10 5L2 9z"/><path d="M6 11.5V16c3 2.5 9 2.5 12 0v-4.5M22 9v6"/>','<path d="M4 20l1-4L16 5l3 3L8 19l-4 1z"/><path d="M14 7l3 3M12 20h8"/>','<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'];
-const D = [
-["We design and build websites and landing pages around one goal: turning visitors into enquiries.",["Mobile-first, fast-loading pages","Clear forms, call and WhatsApp buttons","Basic SEO and tracking set up before launch"]],
-["We improve how your business appears in Google search so the right buyers can find you.",["Keyword research based on what customers search","Technical fixes and search-focused pages","Authority building with monthly progress reports"]],
-["A planned mix of channels instead of scattered activity, built around your budget.",["SEO, ads, social and content planned together","Channels chosen for your goals and budget","One monthly report across all channels"]],
-["We help plan and build Android and iOS apps around what your customers actually need.",["Feature planning before development starts","Android and iOS options","Testing and launch support"]],
-["A consistent visual identity across your website, social media and print material.",["Logo and brand colour guidelines","Social media and ad creatives","Brochures, visiting cards and presentations"]],
-["We design screens that are easy to understand and simple to use.",["User flows and wireframes","Clean screen designs for web and mobile","Layouts that guide visitors to enquire"]],
-["Online store setup so you can sell your products with confidence.",["Product pages and catalogue setup","Payment and shipping integration","Order and inventory management"]],
-["Automate repeat work so your team can spend more time with customers.",["Automatic follow-ups and lead routing","Chat and enquiry handling","Simple reports sent on a schedule"]],
-["Software built around the way your business already works.",["Requirement discussion and planning","Dashboards, CRMs and customer portals","Support after launch"]],
-["A regular, planned presence on the platforms your customers use.",["Monthly content calendar","Post and reel designs with captions","Page management for Instagram, Facebook and LinkedIn"]],
-["Support for planning and promoting business events and launches.",["Event planning and coordination","Online promotion and invitations","On-ground support and follow-up"]],
-["Digital support for schools, coaching centres and training businesses.",["Admission enquiry campaigns","Websites and landing pages for courses","Content and social media for institutes"]],
-["Content written for your customers first and search engines second.",["Blogs and landing page copy","Newsletters and video scripts","Social posts and creatives"]],
-["Practical guidance on which digital channels fit your business stage.",["Review of your current online presence","Channel and budget recommendations","A clear action plan to follow"]]];
-export const SERVICES = S.map((s, i) => ({ title: s[0], desc: s[1], icon: I[i], details: D[i][0], points: D[i][1] }));
+
+export const SERVICES = SERVICES_CONFIG.map((s, i) => ({
+  id: s.id,
+  title: s.title,
+  desc: s.description,
+  route: s.route,
+  icon: I[i],
+  details: s.details,
+  points: s.points,
+}));

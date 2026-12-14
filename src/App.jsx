@@ -11,7 +11,7 @@ import UpdatesTicker from "./sections/UpdatesTicker";
 import "./App.css";
 
 function App() {
-  const [currentTab, setCurrentTab] = useState("success");
+  const [currentTab, setCurrentTab] = useState("digital");
 
   return (
     <main>
