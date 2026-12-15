@@ -1,230 +1,245 @@
-import { useEffect, useState } from "react";
-import growthoraLogo from "../assets/growthora-official-logo.webp";
-import mapBgVideo from "../assets/imgg18.mp4";
-import heroBgImg from "../assets/imgg19.jpg";
-import cardsBgImg from "../assets/imgg20.jpg";
+import { useId } from "react";
 import "./ContactHero.css";
 
-const OFFICES = [
-  {
-    n: "Ahmedabad",
-    a: "A-204, Empire Business Hub, Nr. Shukan Mall, Science City Road, Sola, Ahmedabad",
-    q: "Empire Business Hub Science City Road Sola Ahmedabad",
-    x: 42,
-    y: 38,
-  },
-  {
-    n: "Bengaluru",
-    a: "MFAR Silver Line Tech Park, 180, EPIP Zone, Whitefield, Bengaluru 560066",
-    q: "MFAR Silver Line Tech Park Whitefield Bengaluru",
-    x: 68,
-    y: 76,
-  },
-  {
-    n: "Pune",
-    a: "Office No. 902, Maruti Millennium Tower, Pune-Mumbai Highway, Baner, Pune",
-    q: "Maruti Millennium Tower Baner Pune",
-    x: 62,
-    y: 55,
-  },
-  {
-    n: "Jaipur",
-    a: "Plot No. 350, Ramkripa Tower, 3rd Floor, Himmat Nagar, Bajaj Nagar, Tonk Road, Jaipur",
-    q: "Plot No 350 Ramkripa Tower Himmat Nagar Bajaj Nagar Tonk Road Jaipur",
-    x: 24,
-    y: 22,
-  },
-  {
-    n: "Chennai",
-    a: "Workzen Business Centre, 73C, Secretariat Colony, Venkatapuram, Ambattur, Chennai 600053",
-    q: "Workzen Business Centre Ambattur Chennai",
-    x: 80,
-    y: 40,
-  },
-];
-
-// Route order: Jaipur -> Ahmedabad -> Pune -> Chennai -> Bengaluru
-const ROUTE_PATH = "M 24 22 L 42 38 L 62 55 L 80 40 L 68 76";
-
 export default function ContactHero() {
-  const [i, setI] = useState(3); // Jaipur by default
-  const [slide, setSlide] = useState(0); // 0 = map, 1 = visit/call/email cards
-  const [paused, setPaused] = useState(false);
-  const o = OFFICES[i];
-
-  useEffect(() => {
-    if (paused) return undefined;
-    const timer = setInterval(() => {
-      setSlide((prev) => (prev === 0 ? 1 : 0));
-    }, 6500);
-    return () => clearInterval(timer);
-  }, [paused]);
+  const uid = useId();
+  const shadowId = `${uid}-sh`;
+  const orangeGradId = `${uid}-or`;
 
   return (
-    <div className="cu">
-      {/* HERO */}
-      <section className="cu-hero">
-        <img className="cu-hero-bg" src={heroBgImg} alt="" aria-hidden="true" />
-        <div className="cu-hero-scrim" aria-hidden="true" />
-        <div className="cu-hero-glow-tl" aria-hidden="true" />
-        <div className="cu-hero-glow-br" aria-hidden="true" />
-        <img
-          src={growthoraLogo}
-          alt="Growthora Advisory"
-          className="cu-hero-logo"
-        />
-        <h1>Contact Us</h1>
-        <p>
-          Need an expert? You are more than welcomed to leave your contact info
-          and we will be in touch shortly
-        </p>
-
-        <div className="cu-tabs">
-          {OFFICES.map((c, k) => (
-            <button
-              type="button"
-              key={c.n}
-              className={k === i ? "on" : ""}
-              onClick={() => setI(k)}
-            >
-              {c.n}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* CONTINUOUS SLIDER: MAP -> VISIT / CALL / EMAIL */}
-      <section
-        className="cu-stage"
-        aria-live="polite"
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onTouchStart={() => setPaused(true)}
-        onTouchEnd={() => setPaused(false)}
-      >
-        <div
-          className="cu-slider-track"
-          style={{ transform: `translateX(-${slide * 50}%)` }}
-        >
-          {/* SLIDE 1: 5-CITY GROWTHORA LOCATIONS MAP */}
-          <div className="cu-slide cu-map">
-            <video
-              className="cu-map-bg"
-              src={mapBgVideo}
-              autoPlay
-              loop
-              muted
-              playsInline
-              aria-hidden="true"
-            />
-            <div className="cu-map-scrim" aria-hidden="true" />
-
-            <svg
-              className="cu-route-svg"
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                className="cu-route-base"
-                d={ROUTE_PATH}
-                fill="none"
-                vectorEffect="non-scaling-stroke"
-              />
-              <path
-                className="cu-route-flow"
-                d={ROUTE_PATH}
-                fill="none"
-                pathLength="100"
-                vectorEffect="non-scaling-stroke"
-              />
-              <circle r="1.4" className="cu-route-dot">
-                <animateMotion dur="5.5s" repeatCount="indefinite" path={ROUTE_PATH} />
-              </circle>
-            </svg>
-
-            <div className="cu-pins-layer" role="region" aria-label="Growthora 5 Office Locations">
-              {OFFICES.map((office, idx) => {
-                const isAct = idx === i;
-                return (
-                  <button
-                    key={office.n}
-                    type="button"
-                    className={`cu-pin${isAct ? " is-active" : ""}`}
-                    style={{ left: `${office.x}%`, top: `${office.y}%` }}
-                    onClick={() => setI(idx)}
-                    aria-label={`Select ${office.n} office`}
-                  >
-                    <span className="cu-pin-pulse" aria-hidden="true" />
-                    <span className="cu-pin-dot" aria-hidden="true" />
-                    <span className="cu-pin-label">{office.n}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="cu-info">
-              <div>
-                <b>Growthora Advisory – {o.n}</b>
-                <span>{o.a}</span>
-              </div>
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.q)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Directions
+    <section className="cu-hero">
+      <div className="cu-hero-wrap">
+        <div className="cu-hero-inner">
+          <div className="cu-hl">
+            <h1>
+              Your Next Big Opportunity
+              <br />
+              <span>Starts With One Conversation.</span>
+            </h1>
+            <div className="cu-ln" aria-hidden="true" />
+            <p className="cu-sub">
+              Connect with our experts, share your vision, and discover the
+              right way forward.
+            </p>
+            <div className="cu-cta">
+              <a className="cu-btn cu-b1" href="tel:18004102598">
+                Call 1800 410 2598
               </a>
-            </div>
-          </div>
-
-          {/* SLIDE 2: VISIT / CALL / EMAIL */}
-          <div className="cu-slide cu-cards-wrap">
-            <img className="cu-cards-bg" src={cardsBgImg} alt="" aria-hidden="true" />
-            <div className="cu-cards-scrim" aria-hidden="true" />
-            <div className="cu-cards">
               <a
-                className="cu-card"
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.q)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <svg viewBox="0 0 24 24">
-                  <path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6" />
-                </svg>
-                <h3>Visit Us</h3>
-                <p>{o.a}</p>
-                <span className="cu-card-link">Open in Google Maps →</span>
-              </a>
-
-              <a className="cu-card" href="tel:+919005427979">
-                <svg viewBox="0 0 24 24">
-                  <path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" />
-                </svg>
-                <h3>Call Us</h3>
-                <p>
-                  Talk to our senior consultants, Mon – Sat, 9:00 AM – 6:00 PM IST.
-                </p>
-                <span className="cu-card-link">+91 90054 27979</span>
-                <small>Toll-Free: 1800 410 2598</small>
-              </a>
-
-              <a
-                className="cu-card"
+                className="cu-btn cu-b2"
                 href="mailto:info@growthoraadvisory.com"
               >
-                <svg viewBox="0 0 24 24">
-                  <rect x="3" y="5" width="18" height="14" rx="2" />
-                  <path d="M3 7l9 6 9-6" />
-                </svg>
-                <h3>Email Us</h3>
-                <p>Send us your query and we will reply within 24 hours.</p>
-                <span className="cu-card-link">info@growthoraadvisory.com</span>
+                info@growthoraadvisory.com
               </a>
             </div>
           </div>
+
+          <div className="cu-hr">
+            <svg
+              className="cu-hp"
+              viewBox="0 0 540 590"
+              role="img"
+              aria-label="Orange and black support headset"
+            >
+              <defs>
+                <filter
+                  id={shadowId}
+                  x="-30%"
+                  y="-30%"
+                  width="160%"
+                  height="170%"
+                >
+                  <feDropShadow
+                    dx="0"
+                    dy="26"
+                    stdDeviation="24"
+                    floodColor="#F26B1D"
+                    floodOpacity=".25"
+                  />
+                </filter>
+                <linearGradient
+                  id={orangeGradId}
+                  x1="0"
+                  y1="0"
+                  x2="1"
+                  y2="1"
+                >
+                  <stop offset="0" stopColor="#FF8F45" />
+                  <stop offset="1" stopColor="#E4570D" />
+                </linearGradient>
+              </defs>
+              <circle
+                cx="268"
+                cy="282"
+                r="158"
+                fill="#fff"
+                filter={`url(#${shadowId})`}
+              />
+              <path
+                d="M92 330C82 170 170 88 270 88C370 88 458 170 448 330"
+                fill="none"
+                stroke="#111"
+                strokeWidth="44"
+                strokeLinecap="round"
+              />
+              <path
+                d="M112 250C132 156 200 112 270 110"
+                fill="none"
+                stroke="#fff"
+                strokeOpacity=".14"
+                strokeWidth="6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M100 296L88 352"
+                stroke="#bdbdbd"
+                strokeWidth="15"
+                strokeLinecap="round"
+              />
+              <path
+                d="M100 296L88 352"
+                stroke="#f6f6f6"
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M440 296L452 352"
+                stroke="#bdbdbd"
+                strokeWidth="15"
+                strokeLinecap="round"
+              />
+              <path
+                d="M440 296L452 352"
+                stroke="#f6f6f6"
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx="56"
+                cy="398"
+                rx="56"
+                ry="120"
+                fill={`url(#${orangeGradId})`}
+              />
+              <ellipse cx="92" cy="396" rx="62" ry="112" fill="#111" />
+              <ellipse cx="104" cy="398" rx="34" ry="72" fill="#050505" />
+              <ellipse
+                cx="78"
+                cy="352"
+                rx="12"
+                ry="40"
+                fill="#fff"
+                opacity=".08"
+              />
+              <ellipse cx="418" cy="384" rx="40" ry="104" fill="#111" />
+              <ellipse
+                cx="474"
+                cy="392"
+                rx="60"
+                ry="122"
+                fill={`url(#${orangeGradId})`}
+                transform="rotate(3 474 392)"
+              />
+              <ellipse
+                cx="480"
+                cy="392"
+                rx="40"
+                ry="90"
+                fill="#fff"
+                opacity=".14"
+              />
+              <ellipse
+                cx="462"
+                cy="330"
+                rx="10"
+                ry="36"
+                fill="#fff"
+                opacity=".25"
+              />
+              <path
+                d="M456 500C436 566 330 574 236 548"
+                fill="none"
+                stroke="#111"
+                strokeWidth="10"
+                strokeLinecap="round"
+              />
+              <rect
+                x="150"
+                y="522"
+                width="96"
+                height="52"
+                rx="26"
+                fill="#111"
+                transform="rotate(-16 198 548)"
+              />
+              <g transform="translate(236 150)">
+                <path
+                  d="M12 38V30a20 20 0 0 1 40 0v8"
+                  stroke="#F26B1D"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <rect
+                  x="8"
+                  y="34"
+                  width="11"
+                  height="17"
+                  rx="5.5"
+                  fill="#F26B1D"
+                />
+                <rect
+                  x="45"
+                  y="34"
+                  width="11"
+                  height="17"
+                  rx="5.5"
+                  fill="#F26B1D"
+                />
+                <path
+                  d="M51 50q0 8-13 8"
+                  stroke="#F26B1D"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <circle cx="36" cy="58" r="3.5" fill="#F26B1D" />
+              </g>
+              <text
+                x="268"
+                y="300"
+                textAnchor="middle"
+                fontSize="74"
+                fontWeight="700"
+                fill="#E8590C"
+                letterSpacing="-2"
+              >
+                24H
+              </text>
+              <text
+                x="268"
+                y="352"
+                textAnchor="middle"
+                fontSize="38"
+                fontWeight="600"
+                fill="#111"
+              >
+                Expert
+              </text>
+              <text
+                x="268"
+                y="394"
+                textAnchor="middle"
+                fontSize="38"
+                fontWeight="600"
+                fill="#111"
+              >
+                Response
+              </text>
+            </svg>
+          </div>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

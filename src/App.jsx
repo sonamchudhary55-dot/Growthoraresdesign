@@ -4,14 +4,14 @@ import ServicesHero from "./sections/ServicesHero";
 import SchemesShowcase from "./sections/SchemesShowcase";
 import BusinessSuchnaHero from "./sections/BusinessSuchnaHero";
 import SuccessStoriesPage from "./sections/SuccessStoriesPage";
-import ContactHero from "./sections/ContactHero";
+import ContactPage from "./sections/ContactPage";
 import DigitalMarketingPage from "./sections/DigitalMarketingPage";
 import UpdatesTicker from "./sections/UpdatesTicker";
 
 import "./App.css";
 
 function App() {
-  const [currentTab, setCurrentTab] = useState("digital");
+  const [currentTab, setCurrentTab] = useState("contact");
 
   return (
     <main>
@@ -79,10 +79,10 @@ function App() {
       {currentTab === "schemes" && <SchemesShowcase />}
       {currentTab === "suchna" && <BusinessSuchnaHero />}
       {currentTab === "success" && <SuccessStoriesPage />}
-      {currentTab === "contact" && <ContactHero />}
+      {currentTab === "contact" && <ContactPage />}
       {currentTab === "digital" && <DigitalMarketingPage />}
 
-      {currentTab !== "schemes" && currentTab !== "digital" && currentTab !== "success" && (
+      {currentTab !== "schemes" && currentTab !== "digital" && currentTab !== "success" && currentTab !== "contact" && (
         <UpdatesTicker variant={currentTab === "suchna" ? "suchna" : "default"} />
       )}
     </main>
