@@ -200,7 +200,7 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
     };
 
     /* ================= SITE, STAIRS, TREES & LIGHTS ================= */
-    box(scene, 46, 0.3, 40, 0, -0.15, 6, M(0xe4d9cc));
+    box(scene, 100, 0.3, 90, 0, -0.15, 6, M(0xe4d9cc));
     box(B, 19, H, 11.4, 0, -H / 2, 0.6, stone);
     [-1, 1].forEach((s) => {
       box(scene, 11, 0.12, 6, s * 10.5, 0.04, 9, grass);
@@ -1321,9 +1321,9 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
       hs: 0,
       vs: 0,
       dOpen: 0,
-      tP: new THREE.Vector3(0, 3.4, 19),
-      tL: new THREE.Vector3(0, 3.4, 4.7),
-      look: new THREE.Vector3(0, 3.4, 4.7),
+      tP: new THREE.Vector3(0, 4.6, 25.5),
+      tL: new THREE.Vector3(0, 5.15, 4.7),
+      look: new THREE.Vector3(0, 5.15, 4.7),
     };
 
     const setTrail = (pts) => {
@@ -1505,10 +1505,11 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
       execs.forEach((x) => {
         x.p.g.rotation.y = deptGeo(x.id).erot;
       });
-      cam.position.set(0, 3.4, 19);
-      tour.tP.set(0, 3.4, 19);
-      tour.tL.set(0, 3.4, 4.7);
-      tour.look.set(0, 3.4, 4.7);
+      const aspPad = cam.aspect < 1.35 ? (1.35 - cam.aspect) * 14 : 0;
+      cam.position.set(0, 4.6, 25.5 + aspPad);
+      tour.tP.set(0, 4.6, 25.5 + aspPad);
+      tour.tL.set(0, 5.15, 4.7);
+      tour.look.set(0, 5.15, 4.7);
       setConsultDept(null);
       syncUI("TOUR_OUTSIDE", -1, 0, false, 0);
       say(
@@ -1749,15 +1750,16 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
       }
 
       // Camera Following
+      const aspPad = cam.aspect < 1.35 ? (1.35 - cam.aspect) * 14 : 0;
       let rate = 3;
       let fov = 45;
       client.g.visible = true;
       if (tour.state === "TOUR_OUTSIDE" || tour.state === "TOUR_GATE_OPEN") {
-        tour.tP.set(0, 3.4, 19);
-        tour.tL.set(0, 3.4, 4.7);
+        tour.tP.set(0, 4.6, 25.5 + aspPad);
+        tour.tL.set(0, 5.15, 4.7);
       } else if (tour.state === "TOUR_COMPLETE") {
-        tour.tP.set(3, 4, 21);
-        tour.tL.set(0, 3.4, 4.7);
+        tour.tP.set(3.2, 4.8, 26.5 + aspPad);
+        tour.tL.set(0, 5.15, 4.7);
       } else if (tour.state === "TOUR_ENTER" || walking) {
         const p = at(tour.vs - 2);
         tour.tP.set(p.x, p.y + 2.05 + H, p.z);

@@ -945,7 +945,8 @@
   --hq-accink: #ffffff;
   position: relative;
   width: 100%;
-  height: clamp(640px, 92vh, 880px);
+  height: 100vh;
+  min-height: 640px;
   overflow: hidden;
   background: radial-gradient(120% 90% at 50% 30%, var(--hq-bg1), var(--hq-bg2));
   font-family: "Sora", "Segoe UI", system-ui, sans-serif;
@@ -974,7 +975,7 @@
 
 .ighq-brand {
   left: 18px;
-  top: 18px;
+  top: 74px;
   padding: 12px 16px;
   display: flex;
   flex-direction: column;
@@ -1277,7 +1278,8 @@
 
 @media (max-width: 760px) {
   .ighq-hero {
-    height: clamp(580px, 86vh, 760px);
+    height: 100svh;
+    min-height: 580px;
   }
 
   .ighq-brand {
