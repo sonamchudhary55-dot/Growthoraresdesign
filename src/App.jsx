@@ -6,12 +6,13 @@ import BusinessSuchnaHero from "./sections/BusinessSuchnaHero";
 import SuccessStoriesPage from "./sections/SuccessStoriesPage";
 import ContactPage from "./sections/ContactPage";
 import DigitalMarketingPage from "./sections/DigitalMarketingPage";
+import InsideGrowthoraPage from "./sections/InsideGrowthoraPage";
 import UpdatesTicker from "./sections/UpdatesTicker";
 
 import "./App.css";
 
 function App() {
-  const [currentTab, setCurrentTab] = useState("contact");
+  const [currentTab, setCurrentTab] = useState("inside");
 
   return (
     <main>
@@ -72,6 +73,13 @@ function App() {
         >
           Digital Marketing
         </button>
+        <button
+          type="button"
+          className={`hero-switch-btn ${currentTab === "inside" ? "is-active" : ""}`}
+          onClick={() => setCurrentTab("inside")}
+        >
+          Inside Growthora
+        </button>
       </div>
 
       {currentTab === "home" && <Hero />}
@@ -81,8 +89,13 @@ function App() {
       {currentTab === "success" && <SuccessStoriesPage />}
       {currentTab === "contact" && <ContactPage />}
       {currentTab === "digital" && <DigitalMarketingPage />}
+      {currentTab === "inside" && <InsideGrowthoraPage />}
 
-      {currentTab !== "schemes" && currentTab !== "digital" && currentTab !== "success" && currentTab !== "contact" && (
+      {currentTab !== "schemes" &&
+        currentTab !== "digital" &&
+        currentTab !== "success" &&
+        currentTab !== "contact" &&
+        currentTab !== "inside" && (
         <UpdatesTicker variant={currentTab === "suchna" ? "suchna" : "default"} />
       )}
     </main>
