@@ -180,7 +180,7 @@ export const DEPTS = {
   },
   design: {
     n: "Operations Team",
-    fl: "First floor · centre",
+    fl: "Second floor · right wing",
     tag: "Planning, coordination and delivery.",
     about: "Planning, coordination and delivery of client work.",
     svc: ["Process planning", "Project coordination"],
@@ -211,15 +211,6 @@ export const DEPTS = {
     tag: "Runs the branch and its daily priorities.",
     about: "Runs the branch and its daily priorities.",
     svc: ["Branch queries and escalations"],
-    kw: "",
-    docs: [],
-  },
-  sub: {
-    n: "Sub Manager",
-    fl: "Top floor · right wing",
-    tag: "Supports the branch manager and follows up with teams.",
-    about: "Supports the branch manager and follows up with teams.",
-    svc: ["Team follow-ups"],
     kw: "",
     docs: [],
   },
@@ -410,13 +401,95 @@ export function validateLeadForm(f) {
   return e;
 }
 
+export const needsDocs = (id) => Boolean(DEPTS[id] && DEPTS[id].docs.length);
+
+export const NODES = {
+  x0: [7.5, -0.8, 11.6],
+  x1: [7.5, -0.8, 10.2],
+  x2: [7.5, 0, 6.3],
+  x3: [7.5, 0, 3.8],
+  out0: [0, -0.8, 15],
+  out1: [0, -0.8, 10.6],
+  out2: [0, 0, 6],
+  door: [0, 0, 4],
+  rcp: [-0.7, 0, 3.9],
+  hubL: [-3.4, 0, 3.8],
+  wL0: [-4.6, 0, 3.6],
+  wL1: [-4.6, 0, 0.4],
+  hr: [-5.1, 0, 0.4],
+  hubR: [3.6, 0, 3.8],
+  terR: [5.2, 0, 3.8],
+  dR: [5.2, 0, 2.2],
+  dR1: [5.2, 0, -0.2],
+  sales: [7, 0, -0.2],
+  s1b: [2.9, 0, 3],
+  s1t: [2.9, 3.2, -1],
+  mz1: [2.9, 3.2, -1.6],
+  conf: [0, 3.2, -1.75],
+  mzM: [0, 3.2, -1.6],
+  mzL: [-2.9, 3.2, -1.6],
+  s2b: [-2.9, 3.2, -1],
+  mzWL: [-3.3, 3.2, -3],
+  wL1a: [-4.6, 3.2, -3],
+  wL1b: [-4.6, 3.2, 0.4],
+  mzWR: [3.3, 3.2, -3],
+  wR1a: [4.6, 3.2, -3],
+  wR1b: [4.6, 3.2, -0.2],
+  dm: [7, 3.2, -0.2],
+  s2t: [-2.9, 6.4, 3],
+  f2a: [-1.85, 6.4, 3.4],
+  ipoA: [-0.3, 6.4, 3.4],
+  valA: [0.9, 6.4, 3.4],
+  founder: [0.9, 6.4, 2.7],
+  f2b: [-1.85, 6.4, -0.55],
+  f2c: [-1.85, 6.4, -3],
+  f2WL: [-3.3, 6.4, -3],
+  wL2a: [-4.6, 6.4, -3],
+  wL2b: [-4.6, 6.4, 0.4],
+  bm: [-6.5, 6.4, 0.9],
+  f2e: [3, 6.4, -3],
+  f2WR: [3.3, 6.4, -3],
+  wR2a: [4.6, 6.4, -3],
+  wR2b: [4.6, 6.4, -0.2],
+  design: [5.35, 6.4, -0.2],
+};
+
+const EDGES =
+  "terR-x3 x3-x2 x2-x1 x1-x0 out0-out1 out1-out2 out2-door door-rcp rcp-hubL door-hubR hubL-wL0 wL0-wL1 wL1-hr hubR-terR terR-dR dR-dR1 dR1-sales hubR-s1b s1b-s1t s1t-mz1 mz1-mzM mzM-conf mzM-mzL mzL-s2b s2b-s2t mzL-mzWL mzWL-wL1a wL1a-wL1b mz1-mzWR mzWR-wR1a wR1a-wR1b wR1b-dm s2t-f2a f2a-ipoA ipoA-valA valA-founder f2a-f2b f2b-f2c f2c-f2WL f2WL-wL2a wL2a-wL2b wL2b-bm f2c-f2e f2e-f2WR f2WR-wR2a wR2a-wR2b wR2b-design"
+    .split(" ")
+    .map((e) => e.split("-"));
+
+const ADJ = {};
+EDGES.forEach(([a, b]) => {
+  (ADJ[a] = ADJ[a] || []).push(b);
+  (ADJ[b] = ADJ[b] || []).push(a);
+});
+
+export function bfs(a, b) {
+  const prev = { [a]: null };
+  const q = [a];
+  while (q.length) {
+    const n = q.shift();
+    if (n === b) break;
+    (ADJ[n] || []).forEach((m) => {
+      if (!(m in prev)) {
+        prev[m] = n;
+        q.push(m);
+      }
+    });
+  }
+  if (!(b in prev)) return null;
+  const p = [];
+  for (let n = b; n !== null; n = prev[n]) p.unshift(n);
+  return p;
+}
+
 export const FLOOR_PLAN = {
   hr: { y: 0, s: "L", cx: -6.5, e: "wL1" },
-  design: { y: 3.2, s: "L", cx: -6.5, e: "wL1b" },
   bm: { y: 6.4, s: "L", cx: -6.5, e: "wL2b" },
   sales: { y: 0, s: "R", cx: 6.5, e: "dR1" },
   dm: { y: 3.2, s: "R", cx: 6.5, e: "wR1b" },
-  sub: { y: 6.4, s: "R", cx: 6.5, e: "wR2b" },
+  design: { y: 6.4, s: "R", cx: 7.05, e: "wR2b" },
   conf: { y: 3.2, s: "M", dx: 0, e: "mzM" },
   founder: { y: 6.4, s: "F", dx: 0.9, e: "valA" },
 };
@@ -424,9 +497,15 @@ export const FLOOR_PLAN = {
 export function deptGeo(id) {
   const p = FLOOR_PLAN[id];
   if (p.s === "L")
-    return { desk: [p.cx, 2], ex: [p.cx, 2.85], erot: Math.PI, vrot: 0, wide: [-8.5, 2.4, -4, -6.5, 1, 0.6] };
+    return { desk: [p.cx, 2], ex: [p.cx, 2.85], erot: id === "hr" ? Math.PI / 2 : Math.PI, vrot: 0, wide: [-8.5, 2.4, -4, -6.5, 1, 0.6] };
   if (p.s === "R")
-    return { desk: [7, 1.2], ex: [7, 1.95], erot: Math.PI, vrot: 0, wide: [8.5, 2.4, -4, 6.5, 1, 0.2] };
+    return {
+      desk: [7, 1.2],
+      ex: [7, 1.95],
+      erot: Math.PI,
+      vrot: 0,
+      wide: id === "design" ? [5.0, 2.35, 2.1, 7.2, 0.95, -2.2] : [8.5, 2.4, -4, 6.5, 1, 0.2],
+    };
   if (p.s === "M")
     return { desk: [p.dx, -3.1], ex: [p.dx, -3.9], erot: 0, vrot: Math.PI, wide: [3.4, 2.2, -1.4, -0.6, 1, -3.3] };
   return { desk: [p.dx, 1.4], ex: [p.dx, 0.4], erot: 0, vrot: Math.PI, wide: [3.5, 2.4, 3.8, 1, 1.1, 0.8] };
@@ -437,12 +516,16 @@ export const TOUR_STOPS = [
     "TOUR_HR",
     "HR",
     [
-      [-1.2, 0, 2.35],
-      [0.35, 0, 2.5],
-      [0.4, 0, 3.8],
-      [-3.2, 0, 3.6],
-      [-4.7, 0, 3.5],
+      [-1.2, 0, 2.12],
+      [0.65, 0, 2.15],
+      [0.68, 0, 3.25],
+      [0.32, 0, 3.62],
+      [-0.45, 0, 3.95],
+      [-2.8, 0, 3.95],
+      [-4.7, 0, 3.6],
       [-4.7, 0, 0.4],
+      [-5.3, 0, 0.4],
+      [-5.3, 0, -0.6],
     ],
     "This is our HR team. They take care of our people, culture and employee experience.",
     "hr",
@@ -457,13 +540,15 @@ export const TOUR_STOPS = [
       [5.2, 0, 3.8],
       [5.2, 0, 2.2],
       [5.2, 0, -0.2],
+      [5.2, 0, -0.3],
+      [5.2, 0, -1.3],
     ],
     "This is our Sales Team, where our team connects with clients and drives new business opportunities.",
     "sales",
   ],
   [
-    "TOUR_OPERATIONS",
-    "Operations",
+    "TOUR_CONFERENCE",
+    "Conference",
     [
       [5.2, 0, 2.2],
       [5.2, 0, 3.8],
@@ -471,23 +556,12 @@ export const TOUR_STOPS = [
       [2.9, 0, 3],
       [2.9, 3.2, -1],
       [2.9, 3.2, -1.6],
-      [0, 3.2, -1.6],
-      [0, 3.2, -2.4],
-      [0.85, 3.2, -2.4],
-    ],
-    "Here is our Operations Team, where projects are planned, coordinated and delivered smoothly behind the scenes.",
-    "design",
-  ],
-  [
-    "TOUR_CONFERENCE",
-    "Conference",
-    [
-      [0, 3.2, -2.4],
-      [0, 3.2, -1.6],
       [-2.9, 3.2, -1.6],
       [-3.3, 3.2, -3],
       [-4.6, 3.2, -3],
       [-4.6, 3.2, 0.5],
+      [-5.2, 3.2, 0.5],
+      [-5.2, 3.2, 1.5],
     ],
     "This is our conference room, where we discuss company achievements, growth, strategy and important business decisions.",
     "conf",
@@ -504,6 +578,8 @@ export const TOUR_STOPS = [
       [4.6, 3.2, -3],
       [4.6, 3.2, -0.2],
       [5.4, 3.2, -0.2],
+      [5.4, 3.2, -0.2],
+      [5.4, 3.2, -1.2],
     ],
     "This is our Digital Marketing Team, where we work on digital growth, campaigns, content and online performance.",
     "dm",
@@ -523,21 +599,26 @@ export const TOUR_STOPS = [
       [-1.95, 6.4, -3],
       [-4.6, 6.4, -3],
       [-4.6, 6.4, 0.5],
+      [-5.3, 6.4, 0.7],
+      [-5.3, 6.4, 1.7],
     ],
     "This is our Branch Manager’s cabin, where branch operations and business performance are managed.",
     "bm",
   ],
   [
-    "TOUR_SUB_MANAGER",
-    "Sub Manager",
+    "TOUR_OPERATIONS",
+    "Operations",
     [
+      [-4.6, 6.4, 0.5],
       [-4.6, 6.4, -3],
+      [-1.85, 6.4, -3],
+      [3.3, 6.4, -3],
       [4.6, 6.4, -3],
       [4.6, 6.4, -0.2],
-      [5.4, 6.4, -0.2],
+      [5.35, 6.4, -0.2],
     ],
-    "Here is our Sub Manager’s workspace, supporting the team and coordinating day-to-day operations.",
-    "sub",
+    "Here is our Operations Team, where projects are planned, coordinated and delivered smoothly behind the scenes.",
+    "design",
   ],
   [
     "TOUR_FOUNDER",
@@ -545,11 +626,11 @@ export const TOUR_STOPS = [
     [
       [4.6, 6.4, -0.2],
       [4.6, 6.4, -3],
-      [-1.95, 6.4, -3],
-      [-1.95, 6.4, 3.95],
+      [3.3, 6.4, -3],
+      [-1.85, 6.4, -3],
+      [-1.85, 6.4, 3.4],
       [0.9, 6.4, 3.95],
-      [0.9, 6.4, 2.9],
-      [2.2, 6.4, 2.9],
+      [0.9, 6.4, 2.7],
     ],
     "And this is our Founder’s cabin, where the overall business, growth and performance of the company are analysed.",
     "founder",
@@ -576,17 +657,16 @@ export const TOUR_STOPS = [
   ],
 ];
 
-export const TOUR_NAMES = ["Reception", ...TOUR_STOPS.slice(0, 8).map((s) => s[1]), "Exit"];
-export const TOUR_HOLDS = [6, 6, 9, 7, 10, 7, 7, 7, 9, 6];
+export const TOUR_NAMES = ["Reception", ...TOUR_STOPS.slice(0, 7).map((s) => s[1]), "Exit"];
+export const TOUR_HOLDS = [6, 6, 9, 7, 10, 7, 7, 9, 6];
 export const TOUR_LOOK_TARGETS = [
   [-1.2, 2.2],
   [-6.8, 2],
   [7.5, -1.5],
-  [0, -4],
   [-6.6, -4.4],
   [7, -2],
   [-6.5, 4.2],
-  [7, 2.5],
+  [7.2, -2.2],
   [0.9, -0.9],
   [-0.6, 3.9],
 ];
@@ -594,17 +674,68 @@ export const TOUR_VPS = [
   [0.4, 0, 3.9],
   [-5.1, 0, 0.4],
   [5, 0, -0.5],
-  [0, 3.2, -2.3],
   [-5, 3.2, -0.5],
   [4.8, 3.2, -0.4],
   [-5, 6.4, -0.3],
-  [4.9, 6.4, -0.3],
+  [4.9, 6.4, -0.2],
   [1.1, 6.4, 2.9],
   [0.4, 0, 3.9],
 ];
 
 export const TOUR_GROUPS = [
   ["Ground floor", ["hr", "sales"]],
-  ["First floor", ["design", "conf", "dm"]],
-  ["Top floor", ["bm", "sub", "founder"]],
+  ["First floor", ["conf", "dm"]],
+  ["Top floor", ["bm", "design", "founder"]],
+];
+
+export const FREE_EXPLORE_GROUPS = [
+  ["Ground floor", ["rcp", "hr", "sales", "exit"]],
+  ["First floor", ["conf", "dm"]],
+  ["Top floor", ["bm", "design", "founder"]],
+];
+
+export const FLOOR_MAP_ITEMS = [
+  ["Top floor", ["Branch Manager", "Operations", "Founder"]],
+  ["1st floor", ["Conference", "Digital Marketing"]],
+  ["Ground floor", ["Reception", "HR", "Sales"]],
+];
+
+export const INDUSTRIES = [
+  "Manufacturing",
+  "Retail / Trading",
+  "Services",
+  "Food & Agri",
+  "Technology / IT",
+  "Healthcare",
+  "Education",
+  "Construction / Real estate",
+  "Other",
+];
+
+export const STAGES = [
+  "Idea stage",
+  "Just starting up",
+  "Operating",
+  "Growing",
+  "Scaling / expanding",
+];
+
+export const STATES = [
+  "Andhra Pradesh",
+  "Bihar",
+  "Delhi",
+  "Gujarat",
+  "Haryana",
+  "Karnataka",
+  "Kerala",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Odisha",
+  "Punjab",
+  "Rajasthan",
+  "Tamil Nadu",
+  "Telangana",
+  "Uttar Pradesh",
+  "West Bengal",
+  "Other",
 ];

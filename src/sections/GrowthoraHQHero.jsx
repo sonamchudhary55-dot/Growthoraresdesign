@@ -1,37 +1,170 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import hqLogoSrc from "../assets/growthora-hq-logo.png";
+import { buildGrowthoraHQScene, H } from "./growthoraHqBuilder";
 import {
+  bfs,
   deptGeo,
   DEPTS,
+  FLOOR_MAP_ITEMS,
   FLOOR_PLAN,
+  FOLLOW,
+  FREE_EXPLORE_GROUPS,
+  INDUSTRIES,
+  needsDocs,
+  NODES,
+  RANKED,
+  recommendDept,
+  STAGES,
+  STATES,
+  TO_SALES,
   TOUR_GROUPS,
   TOUR_HOLDS,
-  TOUR_LOOK_TARGETS,
   TOUR_NAMES,
   TOUR_STOPS,
-  TOUR_VPS,
+  validateLeadForm,
 } from "./growthoraHqData";
 
-const H = 0.8;
 const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+const sm = (t) => t * t * (3 - 2 * t);
+const ease5 = (v) => {
+  const x = cl(v, 0, 1);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+};
+const stepY = (z) => (z > 10.19 ? 0 : Math.min(5, Math.floor((10.19 - z) / 0.76) + 1) * 0.16) - H;
+
+const INTRO = { land: 5.5, orbit: 19, entry: 22, end: 27, lift: 14 };
+const VS0 = 1;
+const VS1 = 7.6;
+
+const LOOK_AT_STOP = {
+  1: [-7.2, 0.6],
+  2: [7, -1.6],
+  3: [-6.8, -1.8],
+  4: [7.6, -2.2],
+  5: [-6.8, 2],
+  6: [7.2, -2.2],
+  7: [0.85, -0.35],
+};
+
+const STOP_WIDE_CAM = [
+  null,
+  [-4.5, 2.3, 3.9, -7.2, 0.9, 0.6],
+  [5.1, 2.45, 3.3, 7, 0.8, -1.6],
+  [-4.4, 2.55, 2.6, -6.8, 0.8, -1.8],
+  [5.25, 2.45, 2.2, 7.6, 0.8, -2.2],
+  [-4.6, 2.45, -2.2, -6.8, 0.9, 2],
+  [4.95, 2.38, 2.05, 7.25, 0.95, -2.2],
+  [2.35, 1.92, 2.85, 0.85, 1.08, -0.35],
+];
+
+const FREE_STILL_VIEWS = {
+  rcp: [0.2, 2.5, 6.2, -1.3, 1.2, 1.8],
+  hr: [-4.6, 2.1, 3.7, -7.6, 1.2, -1],
+  sales: [4.4, 2.6, 2.3, 7.4, 1, -2.2],
+  design: [4.85, 2.35, 2.1, 7.2, 0.95, -2.2],
+  conf: [0, 2.5, 0.9, 0, 1.3, -4],
+  dm: [4.4, 2.6, 2.4, 8.2, 1.3, -2.2],
+  bm: [-4.6, 2.1, 3.7, -7.2, 0.9, -1.2],
+  founder: [2.15, 2.0, 3.2, 0.85, 1.08, -0.35],
+};
+
+const ROUNDED_STOPS = TOUR_STOPS.map((st) => st);
+
+function roundRoute(r) {
+  const P = (a) => new THREE.Vector3(...a);
+  const o = [r[0]];
+  for (let i = 1; i < r.length - 1; i++) {
+    const b = P(r[i]);
+    const to = (q) => {
+      const v = P(q).sub(b);
+      const l = v.length();
+      return v.multiplyScalar(l ? Math.min(0.45, l / 2) / l : 0).add(b);
+    };
+    const a = to(r[i - 1]);
+    const c = to(r[i + 1]);
+    for (let j = 0; j <= 5; j++) {
+      const u = j / 5;
+      o.push(
+        a
+          .clone()
+          .multiplyScalar((1 - u) * (1 - u))
+          .addScaledVector(b, 2 * u * (1 - u))
+          .addScaledVector(c, u * u)
+          .toArray()
+      );
+    }
+  }
+  o.push(r[r.length - 1]);
+  return o;
+}
+
+const getFloorLabel = (text) => {
+  const match = FLOOR_MAP_ITEMS.find(([, names]) =>
+    names.some((n) => text.includes(`${n} `) || text.endsWith(n))
+  );
+  return match ? match[0] : "";
+};
+
+const EMPTY_FORM = {
+  name: "",
+  company: "",
+  mobile: "",
+  email: "",
+  industry: "",
+  stage: "",
+  state: "",
+  city: "",
+  cat: "",
+  svc: "",
+  desc: "",
+  x: {
+    funding_type: "",
+    funding_amt: "",
+    entity: "",
+    reg_status: "",
+    brand_need: "",
+    budget: "",
+    timeline: "",
+    cert: "",
+    cert_status: "",
+  },
+};
 
 export default function GrowthoraHQHero({ onScrollExplore }) {
   const containerRef = useRef(null);
   const simRef = useRef(null);
+  const audioRef = useRef(null);
+  const sayTimerRef = useRef(null);
 
   const [empCount, setEmpCount] = useState(50);
+  const [navMode, setNavMode] = useState("tour"); // 'tour' | 'orbit' | 'approach' | 'follow' | 'leave'
+  const [introDoneUI, setIntroDoneUI] = useState(false);
   const [tourState, setTourState] = useState("TOUR_OUTSIDE");
   const [tourIdx, setTourIdx] = useState(-1);
   const [tourDone, setTourDone] = useState(0);
   const [curStopIdx, setCurStopIdx] = useState(0);
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [freeWalking, setFreeWalking] = useState(false);
   const [whereText, setWhereText] = useState("Current location: Main entrance");
-  const [caption, setCaption] = useState(
-    "Welcome to Growthora Advisory. Take a guided tour of our workplace and discover the teams behind our growth."
-  );
+  const [caption, setCaption] = useState("Welcome to Growthora Advisory.");
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState(true);
+  const [showEndModal, setShowEndModal] = useState(false);
+  const [showFloorMap, setShowFloorMap] = useState(true);
+  const [spinActive, setSpinActive] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const [eveningMode, setEveningMode] = useState(false);
 
-  // Consultation info drawer when picking from Department menu
+  // Service Desk Tablet (#sheet) state (Free Explore mode)
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetStep, setSheetStep] = useState("form"); // 'form' | 'followup' | 'rec'
+  const [leadForm, setLeadForm] = useState(EMPTY_FORM);
+  const [formErr, setFormErr] = useState([]);
+  const [recData, setRecData] = useState(null);
+
+  // Consultation / Documentation Drawer (#consult)
   const [consultDept, setConsultDept] = useState(null);
+  const [consultView, setConsultView] = useState("info"); // 'info' | 'docsCard' | 'docsPanel'
+  const [activeLead, setActiveLead] = useState(null);
   const [showBookForm, setShowBookForm] = useState(false);
   const [bookName, setBookName] = useState("");
   const [bookMobile, setBookMobile] = useState("");
@@ -40,1260 +173,116 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
   const [bookConsent, setBookConsent] = useState(false);
   const [bookErr, setBookErr] = useState("");
   const [bookStatus, setBookStatus] = useState("");
+  const [docConsent, setDocConsent] = useState(false);
+  const [docFiles, setDocFiles] = useState([]);
+  const [docErr, setDocErr] = useState("");
 
-  const say = useCallback((msg) => {
+  const say = useCallback((msg, durationMs) => {
     setCaption(msg || "");
+    clearTimeout(sayTimerRef.current);
+    if (msg && durationMs && durationMs < 60000) {
+      sayTimerRef.current = setTimeout(() => setCaption(""), durationMs);
+    }
   }, []);
+
+  // Fade out welcome banner quickly once shown or as soon as intro moves to entrance
+  useEffect(() => {
+    if (!showWelcomeBanner) return undefined;
+    const id = setTimeout(() => setShowWelcomeBanner(false), 5000);
+    return () => clearTimeout(id);
+  }, [showWelcomeBanner]);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container) return undefined;
 
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
-      return;
+      return undefined;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 0.92;
 
     const canvas = renderer.domElement;
     canvas.className = "ighq-canvas";
     container.prepend(canvas);
 
     const scene = new THREE.Scene();
-    const cam = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
+    const cam = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
 
-    scene.add(new THREE.HemisphereLight(0xfff1e0, 0xb59c86, 1.3));
-    const sun = new THREE.DirectionalLight(0xffe2bd, 1.7);
-    sun.position.set(16, 28, 22);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, far: 90 });
-    sun.shadow.bias = -0.0006;
-    scene.add(sun);
+    const built = buildGrowthoraHQScene({ renderer, scene, cam, setEmpCount });
+    const {
+      B,
+      sun,
+      doors,
+      sensorMat,
+      cabinDoor,
+      mDoors,
+      exitDoor,
+      gateSign,
+      glass,
+      doorM,
+      extPanels,
+      doorPrivacy,
+      dust,
+      puff,
+      ledDraw,
+      dashDraw,
+      founderLedDraw,
+      opsLedDraw,
+      videos,
+      poseSeated,
+      seatedP,
+      walkers,
+      idle,
+      salesP,
+      execs,
+      PEOPLE,
+      plantsList,
+      rp,
+      visitor,
+      client,
+      marker,
+      textures,
+    } = built;
 
-    const B = new THREE.Group();
-    B.position.y = H;
-    scene.add(B);
-
-    const M = (c, o) =>
-      new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0.05, ...o });
-
-    const orange = M(0xe9660c, { roughness: 0.4 });
-    const white = M(0xf3ece4);
-    const stone = M(0xdcd1c4);
-    const dark = M(0x30343c, { metalness: 0.5, roughness: 0.4 });
-    const wood = M(0xc9a27a);
-    const floorM = M(0xece3d7);
-    const wall = M(0xe9dccb);
-    const glass = new THREE.MeshStandardMaterial({
-      color: 0xcfeaf2,
-      transparent: true,
-      opacity: 0.15,
-      roughness: 0.05,
-      metalness: 0.2,
-      depthWrite: false,
+    let hemiLight = null;
+    scene.traverse((o) => {
+      if (o.isHemisphereLight) hemiLight = o;
     });
-    const doorM = new THREE.MeshStandardMaterial({
-      color: 0xcdeaf3,
-      transparent: true,
-      opacity: 0.32,
-      roughness: 0.05,
-      metalness: 0.3,
-      depthWrite: false,
-    });
-    const glow = new THREE.MeshBasicMaterial({ color: 0xffe2b0 });
-    const screen = M(0x9fd0ff, { emissive: 0x7fb8ff, emissiveIntensity: 0.9 });
-    const grass = M(0x5c9a40, { roughness: 1 });
-    const leaf = M(0x3f8a3a, { roughness: 0.9 });
-    const trunk = M(0x6b4a2a);
+    const sunDay = sun.color.clone();
+    const sunWarm = new THREE.Color(0xffc37a);
+    const sunEvening = new THREE.Color(0xff9a55);
+    const fogDay = scene.fog ? scene.fog.color.clone() : new THREE.Color(0xdde8ec);
+    const fogEvening = new THREE.Color(0x26324f);
+    const baseSunInt = sun.intensity;
+    const baseHemiInt = hemiLight ? hemiLight.intensity : 0;
+    const baseExposure = renderer.toneMappingExposure;
 
-    const box = (p, w, h, d, x, y, z, m, cast = true) => {
-      const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      o.position.set(x, y, z);
-      o.castShadow = cast;
-      o.receiveShadow = true;
-      p.add(o);
-      return o;
-    };
-
-    const pane = (sx, sy, sz, x, y, z) => {
-      const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), glass);
-      o.position.set(x, y, z);
-      o.renderOrder = 2;
-      B.add(o);
-      return o;
-    };
-
-    const slab = (x0, x1, z0, z1, y) =>
-      box(B, x1 - x0, 0.3, z1 - z0, (x0 + x1) / 2, y - 0.15, (z0 + z1) / 2, floorM);
-
-    let rs = 7;
-    const rnd = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
-
-    // Embedded Growthora PNG Logo
-    const LOGO = new Image();
-    LOGO.src = hqLogoSrc;
-
-    const drawLogo = (c, x, y, r, halo) => {
-      const draw = () => {
-        if (!LOGO.naturalWidth) return;
-        const k = (1.125 * r) / Math.max(LOGO.naturalWidth, LOGO.naturalHeight);
-        const w = LOGO.naturalWidth * k;
-        const h = LOGO.naturalHeight * k;
-        c.save();
-        if (halo) {
-          c.shadowColor = "rgba(255,255,255,.95)";
-          c.shadowBlur = r * 0.09;
-          c.drawImage(LOGO, x - w / 2, y - h / 2, w, h);
-        }
-        c.drawImage(LOGO, x - w / 2, y - h / 2, w, h);
-        c.restore();
-        if (c.canvas.t) c.canvas.t.needsUpdate = true;
-      };
-      if (LOGO.complete && LOGO.naturalWidth) draw();
-      else LOGO.addEventListener("load", draw);
-    };
-
-    const textures = [];
-    const makeTex = (w, h, fn) => {
-      const c = document.createElement("canvas");
-      c.width = w;
-      c.height = h;
-      const ctx = c.getContext("2d");
-      fn(ctx);
-      const t = new THREE.CanvasTexture(c);
-      c.t = t;
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      textures.push(t);
-      return t;
-    };
-
-    const signT = makeTex(1400, 350, (c) => {
-      drawLogo(c, 185, 175, 165, 1);
-      c.fillStyle = "#fff";
-      c.font = '600 170px "Trebuchet MS", "Segoe UI", sans-serif';
-      c.textBaseline = "middle";
-      c.fillText("GROWTHORA", 360, 185);
-    });
-
-    const discT = makeTex(512, 512, (c) => {
-      drawLogo(c, 256, 256, 250, 1);
-    });
-
-    const addFlat = (t, w, h, x, y, z, ry, transparent) => {
-      const o = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map: t, transparent: Boolean(transparent), toneMapped: false })
-      );
-      o.position.set(x, y, z);
-      o.rotation.y = ry || 0;
-      B.add(o);
-    };
-
-    /* ================= SITE, STAIRS, TREES & LIGHTS ================= */
-    box(scene, 100, 0.3, 90, 0, -0.15, 6, M(0xe4d9cc));
-    box(B, 19, H, 11.4, 0, -H / 2, 0.6, stone);
-    [-1, 1].forEach((s) => {
-      box(scene, 11, 0.12, 6, s * 10.5, 0.04, 9, grass);
-      box(scene, 1.6, 0.7, 4.4, s * 5.3, 0.35, 8, stone);
-      box(scene, 1.2, 0.5, 4, s * 5.3, 0.9, 8, leaf);
-    });
-    for (let i = 0; i < 5; i++) {
-      const t = 0.16 * (i + 1);
-      box(scene, 12, t, 0.78, 0, t / 2, 9.8 - i * 0.76, stone);
-    }
-    const addTree = (x, z, s) => {
-      const g = new THREE.Group();
-      g.position.set(x, 0, z);
-      scene.add(g);
-      const tMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * s, 0.18 * s, 1.6 * s, 6), trunk);
-      tMesh.position.y = 0.8 * s;
-      tMesh.castShadow = true;
-      g.add(tMesh);
-      for (let i = 0; i < 4; i++) {
-        const f = new THREE.Mesh(new THREE.IcosahedronGeometry((0.9 - i * 0.1) * s, 1), leaf);
-        f.position.set((rnd() - 0.5) * 0.7 * s, (2 + i * 0.45) * s, (rnd() - 0.5) * 0.7 * s);
-        f.castShadow = true;
-        g.add(f);
-      }
-    };
-    [
-      [-13, 5, 1.5],
-      [-12.5, -3, 1.3],
-      [13, 6, 1.4],
-      [13.5, -2, 1.6],
-      [-10, 12, 1],
-      [11, 12.5, 1.1],
-      [-14, 12, 1.2],
-    ].forEach((a) => addTree(...a));
-
-    for (let i = 0; i < 14; i++) {
-      const x = (i < 7 ? -1 : 1) * (6 + rnd() * 9);
-      const z = 7 + rnd() * 5;
-      const b = new THREE.Mesh(
-        new THREE.SphereGeometry(0.35 + rnd() * 0.3, 8, 6),
-        rnd() > 0.7 ? M(0xe58fb0) : leaf
-      );
-      b.position.set(x, 0.35, z);
-      scene.add(b);
-    }
-    [-8, 8].forEach((x) => {
-      box(scene, 0.12, 1.2, 0.12, x, 0.6, 13.5, dark);
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.14), glow);
-      b.position.set(x, 1.3, 13.5);
-      scene.add(b);
-    });
-
-    /* ================= BUILDING SHELL ================= */
-    const RZ = 2.6;
-    [0, 3.2, 6.4].forEach((y) => {
-      slab(-9, -4, -4.5, 4.5, y);
-      slab(4, 9, -4.5, RZ, y);
-    });
-    slab(-4, 4, -4.5, 4.5, 0);
-    slab(-4, 4, -4.5, -1, 3.2);
-    slab(-4, 4, -4.5, -1, 6.4);
-    slab(-4, 4, 3, 4.5, 6.4);
-    slab(-2.3, 4, -1, 3, 6.4);
-    slab(-4, -3.5, -1, 3, 6.4);
-    slab(-9, 4, -4.5, 4.5, 9.6);
-    slab(4, 9, -4.5, RZ, 9.6);
-
-    box(B, 13.4, 0.55, 0.35, -2.3, 9.85, 4.6, white);
-    box(B, 5.4, 0.55, 0.35, 6.5, 9.85, RZ + 0.1, white);
-    box(B, 18.4, 0.55, 0.35, 0, 9.85, -4.65, white);
-    box(B, 0.35, 0.55, 9.4, -9.05, 9.85, 0, white);
-    box(B, 0.35, 0.55, 7.4, 9.05, 9.85, -0.95, white);
-    box(B, 18, 9.6, 0.3, 0, 4.8, -4.65, wall);
-    box(B, 0.55, 9.6, 0.55, -9.05, 4.8, 4.4, orange);
-
-    [0, 3.2, 6.4].forEach((y) =>
-      box(B, 16, 1.4, 0.05, 0, y + 1.7, -4.82, M(0x35505e, { metalness: 0.6, roughness: 0.2 }))
-    );
-
-    pane(5, 9.6, 0.03, -6.5, 4.8, 4.5);
-    pane(5, 6.4, 0.03, 6.5, 6.4, RZ);
-    pane(0.6, 3.2, 0.03, 4.3, 1.6, RZ);
-    pane(3.2, 3.2, 0.03, 7.4, 1.6, RZ);
-    pane(0.03, 9.6, 9, -9, 4.8, 0);
-    pane(0.03, 9.6, 7.1, 9, 4.8, -0.95);
-
-    for (let f = 1; f <= 3; f++) {
-      box(B, 5.2, 0.45, 0.35, -6.5, f * 3.2 - 0.1, 4.62, white);
-      box(B, 5.2, 0.45, 0.35, 6.5, f * 3.2 - 0.1, RZ + 0.12, white);
-    }
-    for (let k = 0; k <= 4; k++) {
-      box(B, 0.06, 9.6, 0.08, -(4 + k * 1.25), 4.8, 4.52, dark, false);
-      box(B, 0.06, 9.6, 0.08, 4 + k * 1.25, 4.8, RZ + 0.02, dark, false);
-      box(B, 0.08, 9.6, 0.06, -9, 4.8, -4 + k * 2, dark, false);
-      box(B, 0.08, 9.6, 0.06, 9, 4.8, -3.5 + k * 1.5, dark, false);
-    }
-
-    [-1, 1].forEach((s) => {
-      box(B, 1, 9.6, 1.1, s * 3.7, 4.8, 4.85, orange);
-      if (s < 0) {
-        box(B, 0.25, 3.2, 6.8, -3.9, 1.6, -1.1, orange);
-      } else {
-        box(B, 0.25, 3.2, 3.4, 3.9, 1.6, 0.6, orange);
-        box(B, 0.25, 0.4, 3.4, 3.9, 2.7, -2.8, orange);
-      }
-      box(B, 0.25, 2.9, 0.6, s * 3.9, 4.65, -4.2, orange);
-      box(B, 0.25, 2.9, 4.4, s * 3.9, 4.65, 0.1, orange);
-      box(B, 0.25, 0.5, 1.8, s * 3.9, 5.85, -3, orange);
-      box(B, 0.25, 3.2, 0.6, s * 4, 8, -4.2, white);
-      box(B, 0.25, 3.2, 6.6, s * 4, 8, 1.2, white);
-      box(B, 0.25, 0.9, 1.8, s * 4, 9.15, -3, white);
-      addFlat(discT, 2, 2, s * 3.76, 2.6, s < 0 ? -2.2 : 0.6, s > 0 ? -Math.PI / 2 : Math.PI / 2, true);
-    });
-
-    box(B, 9.4, 3.2, 1.1, 0, 8, 4.85, orange);
-    addFlat(signT, 6.8, 1.7, 0, 8, 5.42, 0, true);
-    box(B, 7.4, 0.22, 1.5, 0, 6.25, 4.95, white);
-    for (let i = -6; i <= 6; i++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.06), glow);
-      b.position.set(i * 0.55, 6.1, 5.5);
-      B.add(b);
-    }
-
-    // Entrance glass + automatic sliding doors + sensor
-    pane(6.4, 6.4, 0.04, 0, 3.2, 4.7);
-    box(B, 6.4, 0.08, 0.08, 0, 2.7, 4.7, dark, false);
-    [-1.25, 1.25].forEach((x) => box(B, 0.08, 2.7, 0.08, x, 1.35, 4.7, dark, false));
-
-    const doors = [-1, 1].map((s) => {
-      const g = new THREE.Group();
-      g.position.set(s * 0.6, 0, 4.78);
-      B.add(g);
-      const p = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.65, 0.04), doorM);
-      p.position.y = 1.32;
-      p.renderOrder = 3;
-      g.add(p);
-      box(g, 1.2, 0.06, 0.07, 0, 2.64, 0, dark, false);
-      box(g, 1.2, 0.06, 0.07, 0, 0.03, 0, dark, false);
-      box(g, 0.06, 2.65, 0.07, -s * 0.57, 1.32, 0, dark, false);
-      return g;
-    });
-    const sensorMat = new THREE.MeshBasicMaterial({ color: 0xff4020 });
-    const sensor = new THREE.Mesh(new THREE.SphereGeometry(0.07), sensorMat);
-    sensor.position.set(0, 2.85, 4.85);
-    B.add(sensor);
-
-    /* ---------- LOBBY, RECEPTION, STAIRS ---------- */
-    for (let i = 0; i < 16; i++) {
-      box(B, 1.1, 0.25, 0.28, 2.9, 0.2 * (i + 1) - 0.12, 3 - (i + 0.5) * 0.25, white);
-      box(B, 1.1, 0.25, 0.28, -2.9, 3.2 + 0.2 * (i + 1) - 0.12, -1 + (i + 0.5) * 0.25, white);
-    }
-    const SL = Math.hypot(4, 3.2);
-    const sth = Math.atan2(3.2, 4);
-    [
-      [2.3, 2.1, sth],
-      [-2.3, 5.3, -sth],
-    ].forEach(([x, y, r]) => {
-      const g = pane(0.03, 1, SL, x, y, 1);
-      g.rotation.x = r;
-      const h = box(B, 0.05, 0.05, SL, x, y + 0.5, 1, dark, false);
-      h.rotation.x = r;
-    });
-    pane(4.4, 1, 0.03, 0, 3.7, -1);
-    box(B, 4.4, 0.05, 0.05, 0, 4.2, -1, dark, false);
-
-    const ringM = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
-    [
-      [1.7, 5.9],
-      [1.2, 5.5],
-      [0.8, 5.1],
-    ].forEach(([r, y]) => {
-      const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.04, 8, 48), ringM);
-      t.rotation.x = Math.PI / 2;
-      t.position.set(0, y, 1.2);
-      B.add(t);
-    });
-
-    const rug = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.03, 40), M(0xf0a050));
-    rug.position.set(0.9, 0.02, 0.8);
-    B.add(rug);
-    const sofa = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.38, 12, 40, Math.PI * 1.4), orange);
-    sofa.rotation.set(Math.PI / 2, 0, -Math.PI * 1.2);
-    sofa.position.set(0.9, 0.4, 0.8);
-    sofa.castShadow = true;
-    B.add(sofa);
-
-    [
-      [0.9, 0.8],
-      [-0.25, 2.1],
-      [2.2, 2.2],
-    ].forEach(([x, z], i) => {
-      const c = new THREE.Mesh(
-        new THREE.CylinderGeometry(i ? 0.4 : 0.5, i ? 0.4 : 0.5, i ? 0.42 : 0.7, 20),
-        i ? orange : white
-      );
-      c.position.set(x, i ? 0.21 : 0.35, z);
-      c.castShadow = true;
-      B.add(c);
-    });
-
-    const marble = M(0xf7f4ef, { roughness: 0.2 });
-    box(B, 2.3, 1.05, 0.8, -1.2, 0.52, 3, marble);
-    box(B, 2.4, 0.07, 0.9, -1.2, 1.08, 3, wood);
-    box(B, 2.1, 0.06, 0.04, -1.2, 0.14, 3.42, glow, false);
-    const diagStripe = box(B, 1.5, 0.14, 0.03, -1.2, 0.6, 3.42, orange, false);
-    diagStripe.rotation.z = 0.35;
-    box(B, 0.5, 0.3, 0.04, -1.2, 1.3, 2.85, dark, false);
-
-    const leafG = new THREE.ConeGeometry(0.14, 1, 5);
-    const plant = (x, y, z, s) => {
-      const p = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.25 * s, 0.2 * s, 0.55 * s, 12),
-        M(0xc9ccd0, { metalness: 0.7, roughness: 0.3 })
-      );
-      p.position.set(x, y + 0.27 * s, z);
-      B.add(p);
-      for (let i = 0; i < 7; i++) {
-        const l = new THREE.Mesh(leafG, leaf);
-        l.scale.setScalar(s * 1.2);
-        const a = (i / 7) * 6.28;
-        l.position.set(x + Math.cos(a) * 0.12 * s, y + 0.9 * s, z + Math.sin(a) * 0.12 * s);
-        l.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
-        B.add(l);
-      }
-    };
-    plant(-3.2, 0, 4.4, 1.5);
-    plant(3.2, 0, 4.4, 1.5);
-    plant(3.35, 3.2, -4.15, 1.2);
-    plant(-3.35, 3.2, -4.15, 1.2);
-    plant(3.3, 6.4, 3.8, 1.3);
-    [0, 3.2, 6.4].forEach((y) => {
-      plant(-4.4, y, -4, 1.1);
-      if (y) plant(8, y, -4, 1.1);
-    });
-
-    const lp = (x, y, z, i, d) => {
-      const l = new THREE.PointLight(0xffe0b8, i * 3.1, d, 1.6);
-      l.position.set(x, y, z);
-      B.add(l);
-    };
-    lp(0, 2.4, 0, 0.9, 11);
-    lp(0, 5.4, 1, 0.7, 10);
-    lp(0, 8, 0, 0.6, 9);
-
-    /* ---------- PEOPLE WITH CHEST LOGO BADGE ---------- */
-    const skins = [0xf0c8a0, 0xc68c5f, 0x9a6a45, 0x7a4e32];
-    const tops = [0xf5f2ec, 0xe9eef4, 0xf1ebe0, 0xe6eee9, 0xf4eee6, 0xe8ecf2, 0xf2f0e8];
-    const bots = [0x0d0e11, 0x111216, 0x0b0b0d];
-    const hairs = [0x1e1410, 0x3b2a1c, 0x6b4a2a];
-    const UB = new THREE.BoxGeometry(1, 1, 1);
-    const US = new THREE.SphereGeometry(1, 12, 10);
-    const mc = {};
-    const mat = (c) => mc[c] || (mc[c] = M(c));
-
-    const part = (p, g, m, sx, sy, sz, x, y, z) => {
-      const o = new THREE.Mesh(g, m);
-      o.scale.set(sx, sy, sz);
-      o.position.set(x, y, z);
-      p.add(o);
-      return o;
-    };
-
-    const chestT = makeTex(256, 256, (c) => drawLogo(c, 128, 128, 100, false));
-    const chestM = new THREE.MeshBasicMaterial({
-      map: chestT,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      toneMapped: false,
-    });
-    const chestG = new THREE.PlaneGeometry(0.15, 0.15);
-
-    const person = (seated, i) => {
-      const g = new THREE.Group();
-      const b = new THREE.Group();
-      g.add(b);
-      b.position.y = seated ? -0.27 : 0;
-      const sk = mat(skins[i % 4]);
-      const tp = mat(tops[(i * 3 + 1) % 7]);
-      const bt = mat(bots[i % 3]);
-      part(b, UB, tp, 0.4, 0.6, 0.24, 0, 1.05, 0);
-      part(b, US, sk, 0.13, 0.14, 0.13, 0, 1.5, 0);
-      part(b, US, mat(hairs[(i * 5) % 3]), 0.14, 0.09, 0.14, 0, 1.58, -0.01);
-      const lg = new THREE.Mesh(chestG, chestM);
-      lg.position.set(0.09, 1.2, 0.126);
-      lg.renderOrder = 2;
-      b.add(lg);
-
-      const arm = (s) => {
-        const p = new THREE.Group();
-        p.position.set(s * 0.26, 1.3, 0);
-        b.add(p);
-        part(p, UB, tp, 0.115, 0.2, 0.115, 0, -0.1, 0);
-        part(p, UB, sk, 0.085, 0.31, 0.085, 0, -0.355, 0);
-        part(p, US, sk, 0.05, 0.05, 0.05, 0, -0.53, 0);
-        if (seated) p.rotation.x = -1.1;
-        return p;
-      };
-      const leg = (s) => {
-        const p = new THREE.Group();
-        p.position.set(s * 0.1, 0.75, 0);
-        b.add(p);
-        part(p, UB, bt, 0.15, 0.75, 0.15, 0, -0.375, 0);
-        if (seated) {
-          p.rotation.x = -1.5;
-          p.scale.y = 0.6;
-          part(b, UB, bt, 0.14, 0.45, 0.14, s * 0.1, 0.5, 0.43);
-        }
-        return p;
-      };
-      return {
-        g,
-        b,
-        aL: arm(-1),
-        aR: arm(1),
-        lL: leg(-1),
-        lR: leg(1),
-        seated,
-        ph: i * 1.7,
-      };
-    };
-
-    const seatedP = [];
-    const walkers = [];
-    const idle = [];
-    let pid = 0;
-
-    const addLap = (x, y, z, d) => {
-      box(B, 0.42, 0.025, 0.28, x, y, z, dark, false);
-      const l = box(B, 0.42, 0.27, 0.02, x, y + 0.13, z - d * 0.16, dark, false);
-      l.rotation.x = -d * 0.18;
-      const sc = box(B, 0.38, 0.23, 0.006, x, y + 0.13, z - d * 0.147, screen, false);
-      sc.rotation.x = -d * 0.18;
-    };
-
-    const addRoomWorkers = (cx, y, tzs) => {
-      for (const tz of tzs) {
-        box(B, 2.8, 0.07, 1.1, cx, y + 0.76, tz, white);
-        box(B, 0.15, 0.74, 0.9, cx, y + 0.37, tz, dark);
-        box(B, 2.6, 0.04, 0.5, cx, y + 2.86, tz, glow, false);
-        for (const sd of [1, -1]) {
-          for (const dx of [-0.75, 0.75]) {
-            const pz = tz + sd * 0.98;
-            const p = person(true, pid++);
-            p.g.position.set(cx + dx, y, pz);
-            p.g.rotation.y = sd > 0 ? Math.PI : 0;
-            B.add(p.g);
-            seatedP.push(p);
-            box(B, 0.46, 0.06, 0.46, cx + dx, y + 0.46, pz + sd * 0.05, dark, false);
-            box(B, 0.46, 0.5, 0.05, cx + dx, y + 0.75, pz + sd * 0.3, dark, false);
-            addLap(cx + dx, y + 0.81, tz + sd * 0.3, sd);
-          }
-        }
-      }
-      lp(cx, y + 2.5, tzs[0] - 1, 0.45, 9);
-    };
-
-    const addWalker = (path, speed, idx, off) => {
-      const p = person(false, idx);
-      B.add(p.g);
-      const seg = [];
-      let totalL = 0;
-      for (let k = 1; k < path.length; k++) {
-        const a = new THREE.Vector3(...path[k - 1]);
-        const b = new THREE.Vector3(...path[k]);
-        const l = a.distanceTo(b);
-        seg.push({ a, b, l, s: totalL });
-        totalL += l;
-      }
-      const w = { p, g: p.g, seg, L: totalL, speed, s: (off || 0) % totalL, dir: 1, wait: 0 };
-      walkers.push(w);
-      return w;
-    };
-
-    // First floor right wing Digital Marketing workers
-    addRoomWorkers(6.5, 3.2, [-2.4]);
-
-    // Ground floor Sales Cubicles (10 stations with headsets)
-    const salesP = [];
-    [
-      [6.4, -3.8],
-      [8.1, -3.8],
-      [6.4, -2.2],
-      [8.1, -2.2],
-      [6.4, -0.6],
-      [8.1, -0.6],
-      [6.4, 1],
-      [8.1, 1],
-      [0.9, -3.8],
-      [2.6, -3.8],
-    ].forEach(([x, z], i) => {
-      box(B, 1.3, 0.06, 0.6, x, 0.76, z, white);
-      [-0.6, 0.6].forEach((d) => box(B, 0.06, 0.74, 0.5, x + d, 0.37, z, dark));
-      box(B, 0.56, 0.34, 0.03, x, 1.04, z - 0.12, dark, false);
-      box(B, 0.5, 0.28, 0.01, x, 1.04, z - 0.103, screen, false);
-      box(B, 0.05, 0.14, 0.05, x, 0.87, z - 0.12, dark, false);
-      box(B, 0.38, 0.015, 0.13, x, 0.8, z + 0.14, dark, false);
-      box(B, 0.06, 0.02, 0.09, x + 0.3, 0.8, z + 0.14, dark, false);
-      box(B, 0.09, 0.11, 0.09, x + 0.42, 0.85, z, i % 2 ? orange : white, false);
-      box(B, 0.22, 0.03, 0.3, x - 0.42, 0.81, z, i % 3 ? white : orange, false);
-      box(B, 0.46, 0.06, 0.46, x, 0.46, z + 0.65, dark, false);
-      box(B, 0.46, 0.5, 0.05, x, 0.75, z + 0.9, dark, false);
-      box(B, 0.08, 0.45, 0.08, x, 0.23, z + 0.65, dark, false);
-      const p = person(true, pid++);
-      p.g.position.set(x, 0, z + 0.6);
-      p.g.rotation.y = Math.PI;
-      B.add(p.g);
-      seatedP.push(p);
-      salesP.push(p);
-    });
-    salesP.forEach((p, i) => {
-      const m = i % 3 ? dark : orange;
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.02, 6, 16, Math.PI), m);
-      band.position.set(0, 1.52, 0);
-      p.b.add(band);
-      [-1, 1].forEach((k) => part(p.b, US, m, 0.04, 0.065, 0.055, k * 0.16, 1.5, 0));
-      part(p.b, UB, dark, 0.015, 0.015, 0.15, 0.15, 1.43, 0.08);
-    });
-    box(B, 1.1, 1.3, 0.4, 4.7, 0.65, -4.3, wood);
-    box(B, 0.9, 0.03, 0.05, 4.7, 0.85, -4.08, dark, false);
-    lp(6.5, 2.6, -1, 0.5, 9);
-    [-3.2, -1.6, 0, 1.6].forEach((z) => box(B, 2.6, 0.04, 0.4, 7.25, 2.86, z, glow, false));
-    plant(4.45, 0, -2, 0.9);
-    plant(4.45, 0, 0.4, 0.9);
-
-    /* ---------- GROUND FLOOR: ENTRANCE, RECEPTION, HR CABIN, SALES, EXIT ---------- */
-    let cabinDoor = null;
-    {
-      const sign = (w, h, pw, ph, fn, x, y, z, ry) =>
-        addFlat(
-          makeTex(pw, ph, (c) => {
-            c.textAlign = "center";
-            c.textBaseline = "middle";
-            fn(c);
-          }),
-          w,
-          h,
-          x,
-          y,
-          z,
-          ry,
-          true
-        );
-      const txt = (c, t, x, y, px, col) => {
-        c.fillStyle = col || "#0e2244";
-        c.font = `600 ${px}px "Trebuchet MS", sans-serif`;
-        c.fillText(t, x, y);
-      };
-      const chair = (x, z, d) => {
-        box(B, 0.5, 0.08, 0.5, x, 0.48, z, dark);
-        box(B, 0.5, 0.55, 0.07, x, 0.8, z + d * 0.24, dark);
-        box(B, 0.08, 0.45, 0.08, x, 0.23, z, dark);
-      };
-      const shelf = (x, z, ry) => {
-        const g = new THREE.Group();
-        g.position.set(x, 0, z);
-        g.rotation.y = ry;
-        B.add(g);
-        box(g, 2, 2.2, 0.3, 0, 1.1, 0, wood);
-        for (let r = 0; r < 3; r++) {
-          box(g, 1.8, 0.03, 0.05, 0, 0.6 + r * 0.6, 0.18, glow, false);
-          for (let i = 0; i < 5; i++) {
-            box(
-              g,
-              0.16,
-              0.24 + ((i + r) % 3) * 0.07,
-              0.1,
-              -0.7 + i * 0.35,
-              0.77 + r * 0.6,
-              0.19,
-              (i + r) % 2 ? white : dark,
-              false
-            );
-          }
-        }
-      };
-      const glassWall = (x, z0, z1) => {
-        const m = (z0 + z1) / 2;
-        pane(0.03, 2.6, m - z0, x, 1.3, (z0 + m) / 2);
-        cabinDoor = pane(0.03, 2.6, z1 - m, x, 1.3, (m + z1) / 2);
-        cabinDoor.userData.z = (m + z1) / 2;
-        [z0, m, z1].forEach((z) => box(B, 0.06, 2.6, 0.06, x, 1.3, z, dark, false));
-        box(B, 0.07, 0.07, z1 - z0, x, 2.6, m, dark, false);
-      };
-
-      // Reception backdrop + Growthora Advisory brand board
-      box(B, 2.4, 2.6, 0.12, -2, 1.3, 1.6, wood);
-      sign(
-        2,
-        1.2,
-        500,
-        300,
-        (c) => {
-          drawLogo(c, 250, 100, 98, true);
-          txt(c, "Growthora", 250, 205, 70);
-          txt(c, "Advisory", 250, 260, 38);
-        },
-        -2,
-        1.75,
-        1.68,
-        0
-      );
-      plant(-3.4, 0, 1.9, 0.9);
-
-      // HR Cabin
-      glassWall(-4.15, 1, 4.3);
-      shelf(-8.7, 2.2, Math.PI / 2);
-      shelf(-6.8, -4.3, 0);
-      chair(-7, 1.15, -1);
-      chair(-6, 1.15, -1);
-      chair(-6.5, 3.15, 1);
-      plant(-8.4, 0, 3.8, 1.1);
-      sign(1, 0.6, 200, 120, (c) => txt(c, "HR", 100, 60, 90), -4.9, 2, -4.43, 0);
-
-      // Sales Wall
-      sign(1.7, 0.6, 340, 120, (c) => txt(c, "Sales", 170, 60, 90), 5.7, 2.2, -4.43, 0);
-      [0.3, 0.5, 0.75, 1.05].forEach((h, i) =>
-        box(B, 0.16, h, 0.06, 7 + i * 0.24, 1.75 + h / 2, -4.42, i % 2 ? orange : dark, false)
-      );
-      plant(8.6, 0, 2.2, 0.8);
-
-      // Exit Walkway & Neon Sign
-      box(B, 1.5, 0.012, 2.2, 0, 0.008, 3.5, M(0xe8b98a), false);
-      sign(
-        0.9,
-        0.34,
-        240,
-        90,
-        (c) => {
-          c.fillStyle = "#14934a";
-          c.fillRect(0, 0, 240, 90);
-          txt(c, "EXIT", 120, 48, 58, "#fff");
-        },
-        2.2,
-        2.45,
-        4.6,
-        Math.PI
-      );
-    }
-
-    addWalker(
-      [
-        [0, 0, 2.2],
-        [2.9, 0, 3.5],
-        [2.9, 3.2, -1],
-        [0, 3.2, -1.7],
-      ],
-      0.9,
-      40,
-      1
-    );
-    addWalker(
-      [
-        [-2.9, 3.2, -1],
-        [-2.9, 6.4, 3],
-        [-2, 6.4, 3.8],
-      ],
-      0.8,
-      41,
-      0
-    );
-    const visitor = addWalker(
-      [
-        [0, -H, 14],
-        [0, -H, 10.4],
-        [0, 0, 6.3],
-        [0, 0, 3.6],
-        [-0.7, 0, 3.9],
-      ],
-      1.1,
-      42,
-      0
-    );
-    addWalker(
-      [
-        [-1.6, 0, -3],
-        [-1.6, 0, 1.2],
-      ],
-      0.7,
-      43,
-      2
-    );
-
-    const rp = makePersonHost();
-    function makePersonHost() {
-      return person(false, 44);
-    }
-    rp.g.position.set(-1.2, 0, 2.25);
-    B.add(rp.g);
-
-    /* ---------- FIRST FLOOR: OPERATIONS, CONFERENCE (ANIMATED LED), DIGITAL MARKETING ---------- */
-    let ledDraw = () => {};
-    {
-      const Y = 3.2;
-      const sign = (w, h, pw, ph, fn, x, y, z, ry) =>
-        addFlat(
-          makeTex(pw, ph, (c) => {
-            c.textAlign = "center";
-            c.textBaseline = "middle";
-            fn(c);
-          }),
-          w,
-          h,
-          x,
-          y,
-          z,
-          ry,
-          true
-        );
-      const txt = (c, t, x, y, px, col) => {
-        c.fillStyle = col || "#0e2244";
-        c.font = `600 ${px}px "Trebuchet MS", sans-serif`;
-        c.fillText(t, x, y);
-      };
-
-      // Digital Marketing
-      sign(2.6, 0.65, 520, 130, (c) => txt(c, "Digital Marketing", 260, 65, 60), 6.3, Y + 2.25, -4.43, 0);
-      const mega = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.55, 16), orange);
-      mega.position.set(4.65, Y + 2.25, -4.25);
-      mega.rotation.z = Math.PI / 2;
-      B.add(mega);
-      box(B, 0.08, 1.4, 2.6, 8.85, Y + 1.5, -1.6, white);
-      [0.35, 0.55, 0.5, 0.75, 1].forEach((h, i) =>
-        box(B, 0.03, h, 0.28, 8.79, Y + 0.95 + h / 2, -0.65 - i * 0.45, i % 2 ? dark : orange, false)
-      );
-      plant(8.4, Y, 0.9, 1);
-
-      // Operations Centre Room
-      sign(
-        2,
-        0.47,
-        600,
-        140,
-        (c) => {
-          c.fillStyle = "#e9660c";
-          c.fillRect(0, 128, 600, 8);
-          txt(c, "OPERATIONS", 300, 62, 88);
-        },
-        0,
-        Y + 2.45,
-        -4.43,
-        0
-      );
-      addFlat(
-        makeTex(720, 160, (c) => {
-          c.fillStyle = "#0e2244";
-          c.fillRect(0, 0, 720, 160);
-          c.textAlign = "left";
-          c.fillStyle = "#fff";
-          c.font = '600 22px "Trebuchet MS", sans-serif';
-          c.fillText("Operations dashboard", 18, 30);
-          c.fillStyle = "#8fa3c8";
-          c.font = '14px "Trebuchet MS", sans-serif';
-          c.fillText("Illustrative figures", 560, 30);
-          [
-            ["Tasks done", "1,248"],
-            ["On-time", "98%"],
-            ["Open items", "36"],
-            ["Client rating", "4.8/5"],
-          ].forEach(([k, v], i) => {
-            c.fillStyle = "#ffc48a";
-            c.font = '17px "Trebuchet MS", sans-serif';
-            c.fillText(k, 24 + i * 172, 84);
-            c.fillStyle = "#fff";
-            c.font = '600 38px "Trebuchet MS", sans-serif';
-            c.fillText(v, 24 + i * 172, 128);
-          });
-        }),
-        3.6,
-        0.8,
-        0,
-        Y + 1.75,
-        -4.46,
-        0
-      );
-
-      [-1.6, 1.6].forEach((x) => {
-        box(B, 1, 0.55, 0.35, x, Y + 2.5, -4.3, wood);
-        box(B, 0.96, 0.02, 0.02, x, Y + 2.5, -4.12, dark, false);
-      });
-      [-1.45, 1.45].forEach((x) => {
-        box(B, 0.6, 1.85, 0.4, x, Y + 0.93, -2.3, wood);
-        box(B, 0.02, 1.7, 0.02, x, Y + 0.93, -2.09, dark, false);
-      });
-      box(B, 3.8, 0.04, 0.4, 0, Y + 2.86, -3.5, glow, false);
-      lp(0, Y + 2.5, -3, 0.4, 7);
-
-      [-1.8, -1.08, -0.36, 0.36, 1.08, 1.8].forEach((x, i) => {
-        box(B, 0.7, 0.06, 0.5, x, Y + 0.76, -3.95, white);
-        box(B, 0.06, 0.74, 0.4, x, Y + 0.37, -3.95, dark);
-        box(B, 0.46, 0.3, 0.03, x, Y + 1.04, -4.1, dark, false);
-        box(B, 0.41, 0.25, 0.01, x, Y + 1.04, -4.08, screen, false);
-        box(B, 0.05, 0.12, 0.05, x, Y + 0.86, -4.1, dark, false);
-        box(B, 0.3, 0.015, 0.1, x, Y + 0.8, -3.8, dark, false);
-        box(B, 0.1, 0.02, 0.14, x + 0.25, Y + 0.8, -3.82, i % 2 ? orange : dark, false);
-        const p = person(true, pid++);
-        p.g.position.set(x, Y, -3.3);
-        p.g.rotation.y = Math.PI;
-        B.add(p.g);
-        seatedP.push(p);
-        box(B, 0.4, 0.06, 0.4, x, Y + 0.46, -3.3, dark, false);
-        box(B, 0.4, 0.45, 0.05, x, Y + 0.72, -3.07, dark, false);
-      });
-
-      [-2.2, 2.2].forEach((x) => {
-        pane(0.03, 2.6, 2.5, x, Y + 1.3, -3.25);
-        box(B, 0.06, 2.6, 0.06, x, Y + 1.3, -2, dark, false);
-        box(B, 0.06, 0.06, 2.5, x, Y + 2.6, -3.25, dark, false);
-      });
-      [-1.4, 1.4].forEach((x) => pane(1.6, 2.6, 0.03, x, Y + 1.3, -2));
-      box(B, 4.4, 0.07, 0.07, 0, Y + 2.6, -2, dark, false);
-      plant(2, Y, -2.35, 0.6);
-      plant(-2, Y, -2.9, 0.6);
-
-      // Conference Room + Live Animated Presentation Screen
-      box(B, 1.4, 0.09, 3.8, -6.6, Y + 0.76, -0.8, wood);
-      [-2, 0.4].forEach((z) => box(B, 0.5, 0.72, 0.3, -6.6, Y + 0.36, z, white));
-      for (const sd of [-1, 1]) {
-        for (const z of [-2.1, -0.8, 0.5]) {
-          const x = -6.6 + sd;
-          const p = person(true, pid++);
-          p.g.position.set(x, Y, z);
-          p.g.rotation.y = (-sd * Math.PI) / 2;
-          B.add(p.g);
-          seatedP.push(p);
-          box(B, 0.46, 0.06, 0.46, x, Y + 0.46, z, dark, false);
-          box(B, 0.06, 0.55, 0.46, x + sd * 0.27, Y + 0.78, z, dark, false);
-          box(B, 0.28, 0.02, 0.4, -6.6 + sd * 0.45, Y + 0.82, z, dark, false);
-        }
-      }
-      plant(-8.4, Y, 1.8, 1.1);
-      plant(-8.4, Y, -4, 1.1);
-      lp(-6.6, Y + 2.6, -1, 0.6, 8);
-      box(B, 4.4, 2.45, 0.08, -6.6, Y + 1.75, -4.46, dark, false);
-      pane(0.03, 2.6, 3.3, -4.15, Y + 1.3, 2.65);
-      box(B, 0.07, 0.07, 3.3, -4.15, Y + 2.6, 2.65, dark, false);
-      [1, 4.3].forEach((z) => box(B, 0.06, 2.6, 0.06, -4.15, Y + 1.3, z, dark, false));
-
-      const cvLed = document.createElement("canvas");
-      cvLed.width = 640;
-      cvLed.height = 350;
-      const gCtx = cvLed.getContext("2d");
-      const lt = new THREE.CanvasTexture(cvLed);
-      lt.colorSpace = THREE.SRGBColorSpace;
-      textures.push(lt);
-      addFlat(lt, 4.2, 2.3, -6.6, Y + 1.75, -4.4, 0, false);
-
-      let lastLed = -1;
-      ledDraw = (t) => {
-        if (t - lastLed < 0.1) return;
-        lastLed = t;
-        const n = Math.floor(t / 4) % 3;
-        const k = Math.min(1, (t % 4) / 2.5);
-        gCtx.fillStyle = "#0e2244";
-        gCtx.fillRect(0, 0, 640, 350);
-        gCtx.textAlign = "left";
-        gCtx.fillStyle = "#fff";
-        gCtx.font = '600 26px "Trebuchet MS", sans-serif';
-        gCtx.fillText("Growthora Advisory: growth and achievements", 24, 40);
-        gCtx.fillStyle = "#ffc48a";
-        gCtx.font = '600 30px "Trebuchet MS", sans-serif';
-        gCtx.fillText(["Company growth", "Business strategy", "Milestones"][n], 230, 95);
-        if (n === 0) {
-          gCtx.fillStyle = "#7be07b";
-          gCtx.font = '600 26px "Trebuchet MS", sans-serif';
-          gCtx.fillText("+38% YoY growth", 240, 334);
-          [50, 80, 70, 115, 140, 175].forEach((v, i) => {
-            gCtx.fillStyle = "#e9660c";
-            gCtx.fillRect(240 + i * 60, 300 - v * k, 38, v * k);
-          });
-        } else {
-          ["Listen to the client", "Plan the route", "Deliver and review"].forEach((x, i) => {
-            if (k > i * 0.3) {
-              gCtx.fillStyle = "#e9660c";
-              gCtx.fillRect(240, 135 + i * 55, 22, 22);
-              gCtx.fillStyle = "#fff";
-              gCtx.font = '24px "Trebuchet MS", sans-serif';
-              gCtx.fillText(x, 278, 154 + i * 55);
-            }
-          });
-        }
-        gCtx.fillStyle = "#9a6a45";
-        gCtx.beginPath();
-        gCtx.arc(105, 130, 34, 0, Math.PI * 2);
-        gCtx.fill();
-        gCtx.fillStyle = "#f2efe8";
-        gCtx.fillRect(62, 170, 86, 92);
-        gCtx.fillStyle = "#14161a";
-        gCtx.fillRect(62, 262, 86, 58);
-        if (LOGO.naturalWidth) {
-          const lk = 36 / Math.max(LOGO.naturalWidth, LOGO.naturalHeight);
-          gCtx.drawImage(LOGO, 114, 184, LOGO.naturalWidth * lk, LOGO.naturalHeight * lk);
-        }
-        gCtx.strokeStyle = "#f2efe8";
-        gCtx.lineWidth = 18;
-        gCtx.beginPath();
-        gCtx.moveTo(140, 190);
-        gCtx.lineTo(195, 165 + Math.sin(t * 3) * 25);
-        gCtx.stroke();
-        gCtx.fillStyle = "#7a2f2f";
-        gCtx.fillRect(78, 143, 54, 3 + Math.abs(Math.sin(t * 9)) * 6);
-        gCtx.fillStyle = "#8fa3c8";
-        gCtx.font = '16px "Trebuchet MS", sans-serif';
-        gCtx.fillText("Illustrative chart", 480, 335);
-        lt.needsUpdate = true;
-      };
-      ledDraw(0);
-    }
-
-    /* ---------- TOP FLOOR: BRANCH MANAGER, SUB MANAGER, FOUNDER CABIN ---------- */
-    {
-      const Y = 6.4;
-      const sign = (w, h, pw, ph, fn, x, y, z) =>
-        addFlat(
-          makeTex(pw, ph, (c) => {
-            c.textAlign = "center";
-            c.textBaseline = "middle";
-            fn(c);
-          }),
-          w,
-          h,
-          x,
-          y,
-          z,
-          0,
-          true
-        );
-      const txt = (c, t, x, y, px, col) => {
-        c.fillStyle = col || "#0e2244";
-        c.font = `600 ${px}px "Trebuchet MS", sans-serif`;
-        c.fillText(t, x, y);
-      };
-      const navy = M(0x0e2244);
-      const chair = (x, z, d, m = dark, h = 0.55) => {
-        box(B, 0.5, 0.08, 0.5, x, Y + 0.48, z, m);
-        box(B, 0.5, h, 0.08, x, Y + 0.52 + h / 2, z + d * 0.25, m);
-        box(B, 0.08, 0.45, 0.08, x, Y + 0.23, z, dark);
-      };
-      const shelf = (x, z, ry, w = 2) => {
-        const g = new THREE.Group();
-        g.position.set(x, Y, z);
-        g.rotation.y = ry;
-        B.add(g);
-        box(g, w, 2.3, 0.28, 0, 1.15, 0, wood);
-        for (let r = 0; r < 3; r++) {
-          box(g, w - 0.2, 0.03, 0.05, 0, 0.6 + r * 0.62, 0.17, glow, false);
-          for (let i = 0; i < 4; i++) {
-            box(
-              g,
-              0.16,
-              0.22 + ((i + r) % 3) * 0.08,
-              0.1,
-              (i - 1.5) * w * 0.2,
-              0.76 + r * 0.62,
-              0.18,
-              (i + r) % 2 ? white : dark,
-              false
-            );
-          }
-        }
-      };
-      const glassWall = (x, z0, z1) => {
-        pane(0.03, 2.6, z1 - z0, x, Y + 1.3, (z0 + z1) / 2);
-        [z0, (z0 + z1) / 2, z1].forEach((z) => box(B, 0.06, 2.6, 0.06, x, Y + 1.3, z, dark, false));
-        box(B, 0.07, 0.07, z1 - z0, x, Y + 2.6, (z0 + z1) / 2, dark, false);
-      };
-
-      // Branch Manager
-      glassWall(-4.15, 1, 4.3);
-      shelf(-8.7, 2.2, Math.PI / 2);
-      shelf(-6.5, -4.25, 0, 2.6);
-      box(B, 2.4, 0.5, 0.06, -6.5, Y + 0.45, 1.48, navy);
-      chair(-7, 1.05, -1, navy);
-      chair(-6, 1.05, -1, navy);
-      chair(-6.5, 3.2, 1, navy, 0.85);
-      plant(-8.4, Y, 3.8, 1.1);
-      sign(2.4, 0.45, 480, 90, (c) => txt(c, "Branch Manager", 240, 45, 54), -6.5, Y + 2.65, -4.4);
-
-      // Sub Manager
-      glassWall(4.15, 0.2, 2.45);
-      shelf(8.7, 1, -Math.PI / 2, 1.6);
-      shelf(6.5, -4.25, 0, 2);
-      box(B, 2.25, 0.04, 1.04, 7, Y + 0.81, 1.2, white, false);
-      box(B, 3, 0.012, 2.4, 7, Y + 0.01, 1.1, M(0xf0c9a0), false);
-      chair(6.55, 0.3, -1, white);
-      chair(7.45, 0.3, -1, white);
-      chair(7, 2.3, 1, orange, 0.75);
-      plant(8.4, Y, -0.6, 1);
-      sign(2.2, 0.45, 440, 90, (c) => txt(c, "Sub Manager", 220, 45, 54), 6.5, Y + 2.65, -4.4);
-
-      // Client-facing logo walls behind managers
-      [
-        [-6.5, 4.2, 1.9],
-        [7, 2.56, 1.6],
-      ].forEach(([x, z, w]) => {
-        box(B, w, 2.6, 0.04, x, Y + 1.3, z, wood);
-        addFlat(discT, 1.2, 1.2, x, Y + 2, z - 0.03, Math.PI, true);
-      });
-
-      // Founder Cabin
-      box(B, 3.3, 0.1, 1.3, 0.9, Y + 0.84, 1.4, wood);
-      box(B, 3, 0.6, 0.07, 0.9, Y + 0.48, 2.02, wood);
-      box(B, 2.8, 0.05, 0.03, 0.9, Y + 0.6, 2.07, glow, false);
-      addLap(0.35, Y + 0.91, 1.35, -1);
-      chair(0.9, 0.1, -1, dark, 1);
-      chair(0.2, 2.3, 1, orange);
-      chair(1.6, 2.3, 1, orange);
-      box(B, 4.2, 0.012, 3.2, 0.9, Y + 0.01, 1.3, M(0xd9b48c), false);
-      shelf(-0.85, -0.9, 0, 1.5);
-      shelf(2.8, -0.9, 0, 1.5);
-      box(B, 2.1, 2.5, 0.12, 0.9, Y + 1.25, -0.95, wood);
-      addFlat(discT, 1, 1, 0.9, Y + 2.03, -0.87, 0, true);
-      sign(
-        1.5,
-        0.8,
-        540,
-        300,
-        (c) => {
-          c.fillStyle = "#0e2244";
-          c.fillRect(0, 0, 540, 300);
-          ["Business analysis", "Company growth", "Office monitoring"].forEach((t, i) =>
-            txt(c, t, 270, 35 + i * 42, 30, "#fff")
-          );
-          [30, 55, 45, 80, 100, 130].forEach((v, i) => {
-            c.fillStyle = "#e9660c";
-            c.fillRect(105 + i * 58, 285 - v, 36, v);
-          });
-        },
-        0.9,
-        Y + 1.12,
-        -0.88
-      );
-      plant(-3.6, Y, 4, 1.3);
-      plant(3.6, Y, 1.4, 1.2);
-    }
-
-    /* ---------- MANAGEMENT FLOOR CORRIDOR + SLIDING CABIN DOORS ---------- */
-    const mDoors = [];
-    {
-      const Y = 6.4;
-      const navy = M(0x0e2244);
-      const gold = M(0xc69a45, { metalness: 0.6, roughness: 0.35 });
-      const addName = (t, w, x, y, z, ry) =>
-        addFlat(
-          makeTex(512, 100, (c) => {
-            c.fillStyle = "#fff7ee";
-            c.fillRect(0, 0, 512, 100);
-            c.fillStyle = "#2a1709";
-            c.font = '600 46px "Trebuchet MS", sans-serif';
-            c.textAlign = "center";
-            c.textBaseline = "middle";
-            c.fillText(t, 256, 52);
-          }),
-          w,
-          w * 0.195,
-          x,
-          y,
-          z,
-          ry,
-          false
-        );
-
-      const addSlidingDoor = (x, z, w, axis, m, slide, y = Y, exit = false) => {
-        const g = new THREE.Group();
-        g.position.set(x, y, z);
-        if (axis === "z") g.rotation.y = -Math.PI / 2;
-        B.add(g);
-        const leafGrp = new THREE.Group();
-        g.add(leafGrp);
-        const p = new THREE.Mesh(new THREE.BoxGeometry(w, 2.3, 0.03), doorM);
-        p.position.y = 1.15;
-        leafGrp.add(p);
-        [-1, 1].forEach((k) => box(leafGrp, 0.08, 2.3, 0.07, k * (w / 2 - 0.04), 1.15, 0, m, false));
-        box(leafGrp, w, 0.09, 0.07, 0, 2.26, 0, m, false);
-        box(leafGrp, 0.05, 0.4, 0.11, -w / 2 + 0.2, 1.1, 0, gold, false);
-        [-1, 1].forEach((k) => box(g, 0.1, 2.4, 0.14, k * (w / 2 + 0.05), 1.2, 0, m));
-        box(g, w + 0.2, 0.12, 0.14, 0, 2.4, 0, m);
-        mDoors.push({ leaf: leafGrp, x, y, z, slide, exit, o: 0 });
-      };
-
-      addSlidingDoor(-4.16, -3, 1.7, "z", navy, 1.6);
-      addSlidingDoor(4.16, -3, 1.7, "z", orange, 1.6);
-      addSlidingDoor(0.9, 3.45, 1.4, "x", wood, 1.45);
-      addSlidingDoor(-4.16, -3, 1.7, "z", navy, 1.6, 3.2);
-      addSlidingDoor(4.16, -3, 1.7, "z", orange, 1.6, 3.2);
-      addSlidingDoor(0, -2, 1.2, "x", dark, 1.25, 3.2);
-      addSlidingDoor(2.2, 4.82, 1.4, "x", M(0x14934a), 1.45, 0, true);
-
-      addName("Entry", 1.2, 0, 2.98, 4.86, 0);
-      addName("Exit gate", 1.2, 2.2, 2.75, 4.88, 0);
-      addName("Branch Manager", 1.7, -3.85, Y + 2.65, -3, Math.PI / 2);
-      addName("Sub Manager", 1.7, 3.85, Y + 2.65, -3, -Math.PI / 2);
-      addName("Founder", 1.5, 0.9, Y + 2.75, 3.5, 0);
-
-      const wallX = (x0, x1, z) => {
-        const w = x1 - x0;
-        const c = (x0 + x1) / 2;
-        pane(w, 2.6, 0.03, c, Y + 1.3, z);
-        box(B, w, 0.07, 0.07, c, Y + 2.6, z, dark, false);
-        [x0, x1].forEach((x) => box(B, 0.06, 2.6, 0.06, x, Y + 1.3, z, dark, false));
-      };
-      wallX(-1.65, 0.15, 3.45);
-      wallX(1.65, 3.75, 3.45);
-      wallX(-1.65, 3.75, -1.12);
-      pane(0.03, 2.6, 4.57, -1.65, Y + 1.3, 1.165);
-      box(B, 0.07, 0.07, 4.57, -1.65, Y + 2.6, 1.165, dark, false);
-      box(B, 0.06, 2.6, 0.06, -1.65, Y + 1.3, 1.15, dark, false);
-    }
-
-    /* ---------- ROOF ---------- */
-    [
-      [-7, -1],
-      [-5.6, -1.2],
-      [-6.2, -2.6],
-      [7, 1.5],
-    ].forEach(([x, z]) => {
-      box(B, 1.3, 0.9, 1.1, x, 10.05, z, M(0xcfd3d6, { metalness: 0.6, roughness: 0.4 }));
-      const f = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 16), dark);
-      f.position.set(x, 10.52, z);
-      B.add(f);
-    });
-    box(B, 5, 1.5, 2.2, 2.2, 10.4, -2.2, M(0x3a3f45, { metalness: 0.5 }));
-    for (let i = 0; i < 8; i++) {
-      box(B, 4.7, 0.05, 0.02, 2.2, 9.8 + i * 0.17, -1.07, M(0x6b7178), false);
-    }
-
-    /* ---------- DEPARTMENTS & EXECUTIVES ---------- */
-    const lab = (t) =>
-      makeTex(512, 110, (c) => {
-        c.fillStyle = "#fff7ee";
-        c.fillRect(0, 0, 512, 110);
-        c.fillStyle = "#e9660c";
-        c.fillRect(0, 0, 14, 110);
-        c.fillStyle = "#2a1709";
-        c.font = '600 38px "Trebuchet MS", sans-serif';
-        c.textBaseline = "middle";
-        c.fillText(t, 32, 55);
-      });
-
-    const execs = [];
-    Object.keys(FLOOR_PLAN).forEach((id, i) => {
-      const g = deptGeo(id);
-      const y = FLOOR_PLAN[id].y;
-      const [dx, dz] = g.desk;
-      if (id !== "conf" && id !== "sales" && id !== "design") {
-        box(B, 2.2, 0.07, 1, dx, y + 0.76, dz, wood);
-        box(B, 0.15, 0.74, 0.8, dx, y + 0.37, dz, dark);
-        box(B, 0.5, 0.32, 0.04, dx + 0.6, y + 1, dz, screen, false);
-        addFlat(
-          lab(DEPTS[id].n),
-          1.7,
-          0.37,
-          dx - 0.1,
-          y + 1.05,
-          dz,
-          FLOOR_PLAN[id].s === "L" || FLOOR_PLAN[id].s === "R" ? Math.PI : 0,
-          false
-        );
-      }
-      const ex = person(false, 70 + i);
-      ex.g.position.set(g.ex[0], y, g.ex[1]);
-      ex.g.rotation.y = g.erot;
-      if (id === "conf") ex.g.position.set(-8.2, y, -3.3);
-      if (id === "design") ex.g.position.set(-1.95, y, -2.4);
-      if (id === "sales") ex.g.position.set(4.5, 0, 1.7);
-      B.add(ex.g);
-      execs.push({ p: ex, id });
-    });
-
-    const totalEmployees = seatedP.length + walkers.length + 1;
-    queueMicrotask(() => setEmpCount(totalEmployees));
-
-    // Visitor (Client) + Marker
-    const client = person(false, 60);
-    client.g.visible = false;
-    B.add(client.g);
-    part(client.aR, UB, dark, 0.3, 0.2, 0.08, 0, -0.6, 0.1);
-    const marker = new THREE.Mesh(
-      new THREE.ConeGeometry(0.12, 0.28, 8),
-      new THREE.MeshBasicMaterial({ color: 0xff7a1a })
-    );
-    marker.rotation.x = Math.PI;
-    client.g.add(marker);
-
-    // Guided tour helpers & state
     const host = rp;
+    idle.splice(idle.indexOf(rp), 1);
+
     const P = (a) => new THREE.Vector3(...a);
     const face = (o, p) => {
       o.rotation.y = Math.atan2(p.x - o.position.x, p.z - o.position.z);
     };
-    const moveChar = (p, pos, on, d) => {
-      if (on) face(p.g, pos);
+    const moveChar = (p, pos, on, d, smooth = false) => {
+      if (on && Math.hypot(pos.x - p.g.position.x, pos.z - p.g.position.z) > 0.008) {
+        if (smooth) {
+          const to = Math.atan2(pos.x - p.g.position.x, pos.z - p.g.position.z);
+          const diff = Math.atan2(Math.sin(to - p.g.rotation.y), Math.cos(to - p.g.rotation.y));
+          p.g.rotation.y += diff * 0.25;
+        } else {
+          face(p.g, pos);
+        }
+      }
       p.g.position.copy(pos);
       const s = on ? Math.sin(d * 5) * 0.6 : 0;
       p.lL.rotation.x = s;
@@ -1302,13 +291,45 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
       p.aR.rotation.x = s * 0.7;
     };
 
-    const tour = {
+    const ctr = new THREE.Vector3(0, 4.8, 0.5);
+    const sim = {
+      mode: "tour",
+      auto: true,
+      az: 0.6,
+      el: 0.3,
+      rad: 32,
+      rotK: 1,
+      lastOrbitDrag: 0,
+      dragOrbit: false,
+      px: 0,
+      py: 0,
+      // Free explore state
+      fNodes: [],
+      fCum: [0],
+      fCs: 0,
+      fTotal: 0,
+      fCurId: "out0",
+      fTripTo: null,
+      fEntryS: -1,
+      fWideUntil: 0,
+      fWideDone: true,
+      fEndRot: Math.PI,
+      fTalk: false,
+      fRcpTalk: false,
+      fDismissed: false,
+      fWantExit: false,
+      fBlend: 0,
+      fChS: Math.PI,
+      fCamH: Math.PI,
+      fDocsFlow: false,
+      fDept: null,
+      fTxt: "",
+      // Guided tour state
       state: "TOUR_OUTSIDE",
       cur: 0,
       done: 0,
       idx: -1,
       review: false,
-      left: false,
       hold: 0,
       wait: 0,
       yaw: 0,
@@ -1318,115 +339,177 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
       curId: "out0",
       trail: [],
       cum: [0],
+      ct: [],
+      cc: [0],
       hs: 0,
       vs: 0,
+      hsT: 0,
+      hsK: 0,
+      rpPhase: 0,
+      rpT: 0,
+      crumbs: [],
+      introStarted: false,
+      introStart: performance.now(),
+      introDone: false,
+      wantEnter: false,
+      capNow: "",
+      revC: -1,
+      revT: 0,
+      spin: false,
+      eveningTarget: 0,
+      eveningK: 0,
       dOpen: 0,
-      tP: new THREE.Vector3(0, 4.6, 25.5),
-      tL: new THREE.Vector3(0, 5.15, 4.7),
-      look: new THREE.Vector3(0, 5.15, 4.7),
+      panelOpen: false,
+      dx: null,
+      dy: 0,
+      hp: null,
+      cp: null,
+      cmv: false,
+      tP: new THREE.Vector3(0, 13, 35),
+      tL: new THREE.Vector3(0, 15, 0),
+      look: new THREE.Vector3(0, 15, 0),
     };
 
     const setTrail = (pts) => {
-      tour.trail = pts.map(P);
-      tour.cum = [0];
-      for (let i = 1; i < tour.trail.length; i++) {
-        tour.cum.push(tour.cum[i - 1] + tour.trail[i].distanceTo(tour.trail[i - 1]));
+      sim.trail = pts.map(P);
+      sim.cum = [0];
+      for (let i = 1; i < sim.trail.length; i++) {
+        sim.cum.push(sim.cum[i - 1] + sim.trail[i].distanceTo(sim.trail[i - 1]));
       }
     };
-    const len = () => tour.cum[tour.cum.length - 1] || 0;
-    const at = (s) => {
-      const clamped = cl(s, 0, len());
+    const trailLen = () => sim.cum[sim.cum.length - 1] || 0;
+    const atTrail = (s) => {
+      const clamped = cl(s, 0, trailLen());
       let i = 1;
-      while (i < tour.cum.length - 1 && clamped > tour.cum[i]) i++;
-      return tour.trail[i - 1]
+      while (i < sim.cum.length - 1 && clamped > sim.cum[i]) i++;
+      return sim.trail[i - 1]
         .clone()
         .lerp(
-          tour.trail[i],
-          (clamped - tour.cum[i - 1]) / (tour.cum[i] - tour.cum[i - 1] || 1)
+          sim.trail[i],
+          (clamped - sim.cum[i - 1]) / (sim.cum[i] - sim.cum[i - 1] || 1)
         );
     };
 
     const syncUI = (s, i, d, rev, stopCur) => {
-      tour.state = s;
-      tour.idx = i;
-      tour.done = d;
-      tour.review = rev;
-      tour.cur = stopCur;
+      sim.state = s;
+      sim.idx = i;
+      sim.done = d;
+      sim.review = rev;
+      sim.cur = stopCur;
       setTourState(s);
       setTourIdx(i);
       setTourDone(d);
       setCurStopIdx(stopCur);
+      setShowEndModal(s === "TOUR_COMPLETE");
 
       let locTxt;
       if (s === "TOUR_COMPLETE") locTxt = "Tour complete";
       else if (i < 0) locTxt = "Current location: Main entrance";
       else {
+        const prefix = s.startsWith("WALK:") ? "Heading to" : "Current location";
         const namePart =
-          i === 9
-            ? s === "TOUR_EXIT"
-              ? "Exit gate"
-              : s === "TOUR_RECEPTION_FAREWELL"
-                ? "Reception · Farewell"
-                : "Returning to Reception"
-            : TOUR_NAMES[i] || "Exit";
-        locTxt = `Current location: ${namePart}${rev ? " (revisit)" : ""} · ${i + 1} of ${TOUR_NAMES.length}`;
+          s === "TOUR_FAREWELL"
+            ? "Founder cabin · Farewell"
+            : s === "TOUR_EXIT"
+              ? "Exit route"
+              : s === "TOUR_EXTERIOR"
+                ? "Outside"
+                : `${TOUR_NAMES[i]}${rev ? " (revisit)" : ""}`;
+        locTxt = `${prefix}: ${namePart} · ${Math.min(i, TOUR_NAMES.length - 1) + 1} of ${TOUR_NAMES.length}`;
       }
       setWhereText(locTxt);
     };
 
+    const cap = (t) => {
+      if (t !== sim.capNow) {
+        sim.capNow = t;
+        say(t);
+      }
+    };
+
+    const finishIntro = () => {
+      sim.introDone = true;
+      sim.vs = VS1;
+      B.position.y = H;
+      sun.color.copy(sunDay);
+      dust.visible = false;
+      setIntroDoneUI(true);
+      if (sim.wantEnter) {
+        sim.wantEnter = false;
+        startTour();
+      }
+    };
+
     const setupStopView = (stopIdx) => {
-      const F = TOUR_LOOK_TARGETS[stopIdx];
-      const v = TOUR_VPS[stopIdx];
-      tour.hold = tour.review
-        ? stopIdx < tour.done
+      sim.hold = sim.review
+        ? stopIdx < sim.done
           ? 4
           : 5
         : TOUR_HOLDS[stopIdx];
-      tour.yaw = Math.atan2(F[0] - v[0], F[1] - v[2]);
-      tour.pitch = -0.08;
+      sim.yaw = 0;
+      sim.pitch = 0;
     };
 
     const greet = () => {
-      tour.curId = "rcp";
-      tour.talk = false;
-      const rev = tour.cur >= tour.done ? false : tour.review;
-      syncUI("TOUR_RECEPTION", 0, tour.done, rev, 0);
+      sim.curId = "rcp";
+      sim.talk = false;
+      const rev = sim.cur >= sim.done ? false : sim.review;
+      syncUI("TOUR_RECEPTION", 0, sim.done, rev, 0);
       face(host.g, client.g.position);
       face(client.g, host.g.position);
       say(
-        tour.done
+        sim.done
           ? "Welcome back to reception."
           : "Welcome to Growthora Advisory. It’s a pleasure to have you here. Let me show you around our office."
       );
       setupStopView(0);
     };
 
+    const welcome = () => {
+      sim.state = "TOUR_WELCOME";
+      sim.idx = 0;
+      setTourState("TOUR_WELCOME");
+      setTourIdx(0);
+      setWhereText(`Current location: ${TOUR_NAMES[0]} · 1 of ${TOUR_NAMES.length}`);
+      setTrail(roundRoute([[-1.2, 0, 2.12], [0.65, 0, 2.15], [0.68, 0, 3.25], [0.32, 0, 3.62]]));
+      sim.hs = 0;
+      sim.hsT = 0;
+      sim.hsK = 0;
+      sim.rpPhase = 0;
+      sim.rpT = 0;
+      say("Our receptionist welcomes you at the reception desk.");
+    };
+
     const arrive = () => {
-      if (tour.state === "TOUR_ENTER") {
-        tour.cur = 0;
-        greet();
-      } else if (tour.state === "TOUR_EXIT") {
-        tour.gate = false;
-        tour.talk = false;
-        syncUI("TOUR_COMPLETE", TOUR_NAMES.length, TOUR_NAMES.length, false, tour.cur);
+      if (sim.state === "TOUR_ENTER") {
+        welcome();
+      } else if (sim.state === "TOUR_EXIT") {
+        syncUI("TOUR_EXTERIOR", TOUR_NAMES.length - 1, sim.done, sim.review, sim.cur);
+        sim.wait = 4.5;
+        client.g.rotation.y = Math.PI;
+        moveChar(client, client.g.position.clone(), false, 0);
+      } else if (sim.state === "TOUR_EXTERIOR") {
+        sim.gate = false;
+        sim.talk = false;
+        syncUI("TOUR_COMPLETE", TOUR_NAMES.length, TOUR_NAMES.length, false, sim.cur);
         say("Thank you for visiting Growthora Advisory. Tour complete.");
       } else {
-        const idxNum = Number(tour.state.slice(5));
+        const idxNum = Number(sim.state.slice(5));
         if (!idxNum) {
           greet();
           return;
         }
-        const st = TOUR_STOPS[idxNum - 1];
-        const nextDone = Math.max(tour.done, idxNum);
-        const rev = idxNum >= nextDone ? false : tour.review;
-        tour.curId = st[4];
+        const st = ROUNDED_STOPS[idxNum - 1];
+        const nextDone = Math.max(sim.done, idxNum);
+        const rev = idxNum >= nextDone ? false : sim.review;
+        sim.curId = st[4];
         syncUI(st[0], idxNum, nextDone, rev, idxNum);
         face(host.g, client.g.position);
         face(client.g, host.g.position);
-        const execObj = execs.find((x) => x.id === tour.curId);
+        const execObj = execs.find((x) => x.id === sim.curId);
         if (execObj) {
-          face(execObj.p.g, client.g.position);
-          tour.talk = true;
+          if (!execObj.p.seated) face(execObj.p.g, client.g.position);
+          sim.talk = true;
         }
         say(st[3]);
         setupStopView(idxNum);
@@ -1434,114 +517,363 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
     };
 
     const goToStop = (n) => {
-      const fwd = n > tour.cur;
-      const pts = fwd
-        ? TOUR_STOPS[n - 1][2]
-        : [...TOUR_STOPS[tour.cur - 1][2]]
-            .reverse()
-            .concat(n ? [TOUR_STOPS[n - 1][2].slice(-1)[0]] : []);
-      if (!tour.left) {
-        setTrail(pts);
-        tour.hs = 0;
-        tour.vs = tour.cum[2];
-        tour.left = true;
-      } else {
-        const back = [];
-        for (let q = tour.vs; q < tour.hs - 0.05; q += 0.25) back.push(at(q).toArray());
-        back.push(host.g.position.toArray());
-        setTrail(
-          back.concat(pts.filter((p, i) => i > 0 || P(p).distanceTo(host.g.position) > 0.1))
-        );
-        tour.vs = 0;
-        tour.hs = tour.cum[back.length - 1];
-      }
-      tour.talk = false;
+      const pts0 =
+        n > sim.cur
+          ? ROUNDED_STOPS[n - 1][2]
+          : [...ROUNDED_STOPS[sim.cur - 1][2]]
+              .reverse()
+              .concat(n ? [ROUNDED_STOPS[n - 1][2].slice(-1)[0]] : []);
+      const pts = n === 1 && sim.cur === 0 ? pts0.slice(4) : pts0;
+      const route = [host.g.position.toArray()];
+      pts.forEach((p) => {
+        const L = route.length;
+        if (P(p).distanceTo(P(route[L - 1])) < 0.2) return;
+        if (L > 1 && P(p).distanceTo(P(route[L - 2])) < 0.2) {
+          route.pop();
+          return;
+        }
+        route.push(p);
+      });
+      setTrail(roundRoute([client.g.position.toArray(), ...route.slice(1)]));
+      sim.ct = sim.trail;
+      sim.cc = sim.cum;
+      setTrail(roundRoute(route));
+      sim.hs = 0;
+      sim.vs = 0;
+      sim.talk = false;
       setConsultDept(null);
-      syncUI(`WALK:${n}`, n, tour.done, tour.review, tour.cur);
-      if (n === 9) {
-        say("Thank you for visiting Growthora Advisory. Let me show you to the exit.");
-      } else {
-        say("");
-      }
+      syncUI(`WALK:${n}`, n, sim.done, sim.review, sim.cur);
+      say("");
     };
 
-    const openExitGate = () => {
-      tour.talk = false;
+    const leaveCabin = () => {
+      sim.talk = false;
       setConsultDept(null);
-      syncUI("TOUR_EXIT", TOUR_NAMES.length - 1, tour.done, tour.review, tour.cur);
-      say("Goodbye, and see you again soon.");
-      setTrail([
-        client.g.position.toArray(),
-        [0.4, 0, 4.1],
-        [2.2, 0, 4.1],
-        [2.2, 0, 6.3],
-        [2.2, -0.8, 11],
-        [2.2, -0.8, 13],
-      ]);
-      tour.vs = -2.6;
+      syncUI("TOUR_EXIT", TOUR_NAMES.length - 1, sim.done, sim.review, sim.cur);
+      say("Please follow the route to the Exit Gate.");
+      setTrail(
+        roundRoute([
+          client.g.position.toArray(),
+          [0.9, 6.4, 2.9],
+          [0.9, 6.4, 3.95],
+          [-1.95, 6.4, 3.95],
+          [-2.9, 6.4, 3],
+          [-2.9, 3.2, -1],
+          [-2.9, 3.2, -1.6],
+          [2.9, 3.2, -1.6],
+          [2.9, 3.2, -1],
+          [2.9, 0, 3],
+          [2.9, 0, 3.7],
+          [7.5, 0, 3.7],
+          [7.5, 0, 6.3],
+          [7.5, -0.8, 10.2],
+          [7.5, -0.8, 11.6],
+        ])
+      );
+      sim.vs = 0;
+      sim.hs = 0;
+    };
+
+    const farewell = () => {
+      sim.cur = 8;
+      sim.idx = 8;
+      sim.done = 8;
+      sim.review = false;
+      sim.hold = 7;
+      syncUI("TOUR_FAREWELL", 8, 8, false, 8);
+      face(client.g, host.g.position);
+      face(host.g, client.g.position);
+      say(ROUNDED_STOPS[7][3]);
+    };
+
+    const nextStop = () => {
+      if (sim.cur < 7) goToStop(sim.cur + 1);
+      else farewell();
+    };
+
+    const goBackStop = () => {
+      if (sim.cur <= 0) return;
+      sim.review = true;
+      goToStop(sim.cur - 1);
     };
 
     const resetTour = () => {
+      sim.mode = "tour";
+      setNavMode("tour");
+      sim.crumbs = [];
+      sim.introStarted = false;
+      sim.introStart = performance.now();
+      sim.introDone = false;
+      sim.wantEnter = false;
+      sim.review = false;
+      sim.cur = 0;
+      sim.done = 0;
+      sim.gate = false;
+      sim.talk = false;
+      sim.hsK = 0;
+      sim.curId = "out0";
+      setIntroDoneUI(false);
+      setShowEndModal(false);
+      setSheetOpen(false);
+      setConsultDept(null);
+      setShowWelcomeBanner(true);
       visitor.g.visible = false;
       setTrail([
         [0, -0.8, 14.5],
         [0, -0.8, 11],
         [0, 0, 6.3],
-        [0, 0, 3.8],
-        [0.4, 0, 3.8],
+        [-0.2, 0, 4.55],
+        [-0.45, 0, 3.65],
       ]);
-      tour.vs = 3.5;
-      tour.hs = 0;
-      tour.left = false;
-      tour.gate = false;
-      tour.talk = false;
-      tour.curId = "out0";
-      client.g.visible = true;
+      sim.vs = VS0;
+      sim.hs = 0;
+      sim.rpPhase = 0;
+      sim.rpT = 0;
+      client.g.visible = false;
       marker.visible = true;
-      client.g.position.copy(at(tour.vs));
+      client.g.position.copy(atTrail(sim.vs));
       client.g.rotation.y = Math.PI;
-      host.g.position.set(-1.2, 0, 2.25);
+      B.position.y = H + INTRO.lift;
+      sim.capNow = "";
+      host.g.position.set(-1.2, 0, 2.12);
       host.g.rotation.y = 0;
+      poseSeated(rp, 1);
       execs.forEach((x) => {
         x.p.g.rotation.y = deptGeo(x.id).erot;
+        x.p.b.rotation.y = 0;
       });
-      const aspPad = cam.aspect < 1.35 ? (1.35 - cam.aspect) * 14 : 0;
-      cam.position.set(0, 4.6, 25.5 + aspPad);
-      tour.tP.set(0, 4.6, 25.5 + aspPad);
-      tour.tL.set(0, 5.15, 4.7);
-      tour.look.set(0, 5.15, 4.7);
-      setConsultDept(null);
+      const d0 = Math.min(62, Math.max(25, 31 / cam.aspect));
+      cam.position.set(0, 13, d0 * 1.2);
+      sim.tP.set(0, 13, d0 * 1.2);
+      sim.tL.set(0, 15, 0);
+      sim.look.set(0, 15, 0);
+      cam.fov = 45;
+      cam.updateProjectionMatrix();
       syncUI("TOUR_OUTSIDE", -1, 0, false, 0);
-      say(
-        "Welcome to Growthora Advisory. Take a guided tour of our workplace and discover the teams behind our growth."
-      );
+      cap("Welcome to Growthora Advisory.");
+    };
+
+    const skipIntro = () => {
+      sim.introStart = performance.now() - INTRO.end * 1000;
     };
 
     const startTour = () => {
-      if (tour.state !== "TOUR_OUTSIDE") return;
-      tour.gate = true;
-      tour.wait = 2.2;
+      if (sim.mode !== "tour" || sim.state !== "TOUR_OUTSIDE") return;
+      setShowWelcomeBanner(false);
+      if (!sim.introDone) {
+        sim.wantEnter = true;
+        skipIntro();
+        return;
+      }
+      sim.gate = true;
+      sim.wait = 1.6;
       syncUI("TOUR_GATE_OPEN", -1, 0, false, 0);
       say("");
     };
 
-    const nextStop = () => {
-      if (tour.cur < 8) {
-        goToStop(tour.cur + 1);
-      } else if (tour.cur === 8) {
-        goToStop(9);
+    // Free Explore pathfinding helpers
+    const startTrip = (to) => {
+      if (to === "docs") sim.fDocsFlow = true;
+      let target = to;
+      if (TO_SALES.includes(to)) target = "sales";
+      const ids = bfs(sim.fCurId, target);
+      if (!ids) return;
+      sim.fNodes = ids.map((i) => new THREE.Vector3(...NODES[i]));
+      sim.fCum = [0];
+      for (let i = 1; i < sim.fNodes.length; i++) {
+        sim.fCum.push(sim.fCum[i - 1] + sim.fNodes[i].distanceTo(sim.fNodes[i - 1]));
+      }
+      sim.fCs = 0;
+      sim.fTotal = sim.fCum[sim.fCum.length - 1];
+      sim.fTripTo = target;
+      const k = ids.indexOf(FLOOR_PLAN[target] && FLOOR_PLAN[target].e);
+      sim.fEntryS = k > 0 ? sim.fCum[k] : -1;
+      sim.fWideDone = false;
+      sim.fTalk = false;
+      sim.fRcpTalk = false;
+      sim.fEndRot =
+        target === "rcp"
+          ? Math.atan2(-0.5, -1.6)
+          : FLOOR_PLAN[target]
+            ? deptGeo(target).vrot
+            : Math.PI;
+      if (ids.length < 2) {
+        sim.fNodes = [sim.fNodes[0], sim.fNodes[0].clone().add(new THREE.Vector3(0, 0, -0.001))];
+        sim.fCum = [0, 0.001];
+        sim.fTotal = 0.001;
+      }
+      setFreeWalking(true);
+    };
+
+    const enterFreeExplore = (goReception = false) => {
+      setShowEndModal(false);
+      setConsultDept(null);
+      setSheetOpen(false);
+      host.g.position.set(-1.2, 0, 2.12);
+      host.g.rotation.y = 0;
+      poseSeated(rp, 1);
+      visitor.g.visible = true;
+      B.position.y = H;
+      dust.visible = false;
+      sim.mode = "approach";
+      sim.fWantExit = false;
+      sim.fDismissed = goReception ? false : false;
+      setNavMode("approach");
+      setWhereText("Moving to the front gate…");
+      say("");
+    };
+
+    const orbitT = () => {
+      sim.tP.set(
+        sim.rad * Math.cos(sim.el) * Math.sin(sim.az),
+        ctr.y + sim.rad * Math.sin(sim.el),
+        sim.rad * Math.cos(sim.el) * Math.cos(sim.az)
+      );
+      sim.tL.copy(ctr);
+    };
+
+    const freeClientStep = (dt) => {
+      if (sim.fNodes.length < 2) return false;
+      const d = sim.fTotal - sim.fCs;
+      const mv = Math.abs(d) > 0.01;
+      if (mv) sim.fCs += Math.sign(d) * Math.min(Math.abs(d), dt * 1.7);
+      let i = 1;
+      while (i < sim.fNodes.length - 1 && sim.fCs > sim.fCum[i]) i++;
+      const a = sim.fNodes[i - 1];
+      const b = sim.fNodes[i];
+      const f = cl((sim.fCs - sim.fCum[i - 1]) / (sim.fCum[i] - sim.fCum[i - 1] || 1), 0, 1);
+      client.g.position.lerpVectors(a, b, f);
+      let ch = sim.fChS;
+      if (mv) {
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        if (Math.hypot(dx, dz) > 0.01) ch = Math.atan2(dx, dz);
       } else {
-        openExitGate();
+        ch = sim.fEndRot;
+      }
+      let da = ch - sim.fChS;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      sim.fChS += da * Math.min(1, dt * 3.5);
+      client.g.rotation.y = sim.fChS;
+      const sw = mv ? Math.sin(sim.fCs * 5) * 0.6 : 0;
+      client.lL.rotation.x = sw;
+      client.lR.rotation.x = -sw;
+      client.aL.rotation.x = -sw * 0.7;
+      client.aR.rotation.x = sw * 0.7;
+      return mv;
+    };
+
+    const zoneOf = (c) => {
+      if (c.x < -4.6 && c.z < 4.3 && c.y > -0.5) return [-8.7, -4.2, -4.1, 4.1, 1];
+      if (c.x > 4.6 && c.z < 3.3) return [4.2, 8.7, -4.1, 2.2, 1];
+      if (c.z < 3.4) return [-3.3, 3.3, -4.1, 4.1, 0];
+      return null;
+    };
+
+    const onFreeArrive = (id) => {
+      setFreeWalking(false);
+      setConsultDept(null);
+      if (id === "rcp") {
+        sim.fRcpTalk = true;
+        say("Welcome to Growthora! Please share a few details on our service tablet.", 7000);
+        if (!sim.fDismissed) {
+          setSheetStep("form");
+          setSheetOpen(true);
+        }
+        return;
+      }
+      if (id === "x0") {
+        if (sim.fWantExit) {
+          sim.mode = "leave";
+          setNavMode("leave");
+        }
+        return;
+      }
+      sim.fTalk = true;
+      if (id === "sales" && sim.fDocsFlow && sim.fDept && sim.fDept !== "docs") {
+        setConsultDept(sim.fDept);
+        setConsultView("docsPanel");
+      } else {
+        setConsultDept(id);
+        setConsultView("info");
       }
     };
 
-    const goBackStop = () => {
-      if (tour.cur <= 0) return;
-      tour.review = true;
-      goToStop(tour.cur - 1);
+    simRef.current = {
+      startTour,
+      skipIntro,
+      resetTour,
+      goBackStop,
+      leaveCabin,
+      enterFreeExplore,
+      startFreeExit: () => {
+        if (sim.mode !== "follow" || sim.fTripTo) return;
+        setSheetOpen(false);
+        setConsultDept(null);
+        sim.fWantExit = true;
+        startTrip("x0");
+      },
+      goFreeDept: (v) => {
+        if (sim.mode === "follow" && !sim.fTripTo) {
+          setSheetOpen(false);
+          setConsultDept(null);
+          if (v === "rcp") sim.fDismissed = false;
+          if (v === "exit") {
+            sim.fWantExit = true;
+            startTrip("x0");
+          } else {
+            startTrip(v);
+          }
+        } else if (sim.mode === "tour") {
+          setSheetOpen(false);
+          setConsultDept(v);
+          setConsultView("info");
+        }
+      },
+      confirmFreeDept: (id) => {
+        sim.fDept = id;
+        setSheetOpen(false);
+        sim.fRcpTalk = true;
+        const n = DEPTS[id].n;
+        say(
+          `Thank you for sharing your requirements. Based on your business needs, we recommend ${
+            TO_SALES.includes(id) ? `our Sales team for ${n}` : `visiting our ${n} department`
+          }. Let me guide you to the right expert.`,
+          8000
+        );
+        setTimeout(() => {
+          sim.fRcpTalk = false;
+          if (needsDocs(id)) {
+            setConsultDept(id);
+            setConsultView("docsCard");
+          } else {
+            sim.fDocsFlow = false;
+            startTrip(id);
+          }
+        }, 3600);
+      },
+      startTripDirect: (id, docsFlow) => {
+        sim.fDocsFlow = docsFlow;
+        startTrip(id);
+      },
+      dismissSheet: () => {
+        sim.fDismissed = true;
+        sim.fRcpTalk = false;
+        setSheetOpen(false);
+      },
+      setAuto: (v) => {
+        sim.auto = v;
+      },
+      setSpin: (v) => {
+        sim.spin = v;
+      },
+      setEvening: (v) => {
+        sim.eveningTarget = v ? 1 : 0;
+      },
+      setConsultOpen: (v) => {
+        sim.panelOpen = v;
+      },
     };
-
-    simRef.current = { startTour, resetTour, goBackStop, setConsultOpen: (v) => (tour.panelOpen = v) };
 
     const stepWalker = (w, dt) => {
       if (w.wait > 0) {
@@ -1582,6 +914,391 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
       w.p.aR.rotation.x = sw * 0.7;
     };
 
+    const V0 = new THREE.Vector3();
+    const dodge = (p, base, movers, dt) => {
+      V0.set(0, 0, 0);
+      movers.forEach((m) => {
+        const dx = base.x - m.g.position.x;
+        const dz = base.z - m.g.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1.1 && Math.abs(base.y - m.g.position.y) < 1) {
+          const px = Math.cos(m.g.rotation.y);
+          const pz = -Math.sin(m.g.rotation.y);
+          const k = (dx * px + dz * pz >= 0 ? 1 : -1) * Math.min(0.7, 1.1 - d);
+          V0.x += px * k;
+          V0.z += pz * k;
+        }
+      });
+      p.off = p.off || new THREE.Vector3();
+      p.off.lerp(V0, Math.min(1, dt * 7));
+    };
+
+    const tourFix = (dt) => {
+      const mv = sim.hp
+        ? Math.hypot(host.g.position.x - sim.hp.x, host.g.position.z - sim.hp.z)
+        : 0;
+      sim.hp = host.g.position.clone();
+      sim.cmv = sim.cp
+        ? Math.hypot(client.g.position.x - sim.cp.x, client.g.position.z - sim.cp.z) > 0.004
+        : false;
+      sim.cp = client.g.position.clone();
+      if (mv > 0.004 && sim.idx === 1 && !sim.hsK && sim.state !== "TOUR_WELCOME") {
+        host.aL.rotation.x = -1.15;
+        host.aL.rotation.z = -0.35;
+      }
+      const lk = LOOK_AT_STOP[sim.cur];
+      if (
+        lk &&
+        sim.state !== "TOUR_COMPLETE" &&
+        sim.hs >= trailLen() - 0.1 &&
+        sim.vs >= trailLen() - 0.1 &&
+        !sim.hsK
+      ) {
+        const g = client.g;
+        const a = Math.atan2(lk[0] - g.position.x, lk[1] - g.position.z);
+        g.rotation.y +=
+          Math.atan2(Math.sin(a - g.rotation.y), Math.cos(a - g.rotation.y)) * Math.min(1, dt * 4);
+      }
+      const c = client.g.position;
+      const h = host.g.position;
+      const movers = client.g.visible ? [client, host] : [host];
+      walkers.forEach((w) => {
+        dodge(w.p, w.g.position, movers, dt);
+        w.g.position.add(w.p.off);
+      });
+      PEOPLE.forEach((p) => {
+        if (
+          p.seated ||
+          p === client ||
+          p === host ||
+          walkers.some((w) => w.p === p) ||
+          execs.some((x) => x.p === p)
+        ) {
+          return;
+        }
+        p.home = p.home || p.g.position.clone();
+        dodge(p, p.home, movers, dt);
+        p.g.position.copy(p.home).add(p.off);
+      });
+      if (sim.hsK > 0) {
+        if (sim.state === "TOUR_WELCOME") {
+          sim.tP.set(1.55, H + 1.56, 4.55);
+          sim.tL.set(-0.06, H + 1.08, 3.62);
+        } else {
+          const mx = (c.x + h.x) / 2;
+          const mz = (c.z + h.z) / 2;
+          const dx = h.x - c.x;
+          const dz = h.z - c.z;
+          const l = Math.hypot(dx, dz) || 1;
+          let nx = -dz / l;
+          let nz = dx / l;
+          if (nz > 0) {
+            nx = -nx;
+            nz = -nz;
+          }
+          sim.tP.set(mx + nx * 2, c.y + H + 1.6, mz + nz * 2);
+          sim.tL.set(mx, c.y + H + 1.1, mz);
+        }
+      }
+    };
+
+    const runIntroFrame = (T) => {
+      const d = Math.min(62, Math.max(25, 31 / cam.aspect));
+      const camBaseY = Math.min(8.6, 5 + d * 0.3);
+      const front = new THREE.Vector3(0, camBaseY, d);
+      const h = INTRO.lift * (1 - ease5(T / INTRO.land));
+      B.position.y = H + h;
+      sun.color.copy(sunWarm).lerp(sunDay, ease5(T / INTRO.land));
+      puff((T - INTRO.land * 0.92) / 1.8);
+      client.g.visible = false;
+      if (T < INTRO.land) {
+        const kLand = 1.15 - 0.15 * ease5(T / INTRO.land);
+        sim.tP.set(0, camBaseY + h * 0.35, d * kLand);
+        sim.tL.set(0, 4.8 + h * 0.85, 0);
+        cap("Welcome to Growthora Advisory.");
+      } else if (T < INTRO.orbit) {
+        const p = (T - INTRO.land) / (INTRO.orbit - INTRO.land);
+        const th = 0.95 * Math.sin(6.2831853 * (p * p * (3 - 2 * p)));
+        sim.tP.set(d * Math.sin(th), camBaseY, d * Math.cos(th));
+        sim.tL.set(0, 4.8, 0);
+        cap(
+          ["Front view", "Left side", "Rear view", "Right side", "Front view"][
+            (Math.round(-th / 1.5707963) + 4) % 4
+          ]
+        );
+      } else {
+        const q = ease5((T - INTRO.orbit) / (INTRO.entry - INTRO.orbit));
+        const w = cl((T - INTRO.entry) / (INTRO.end - INTRO.entry), 0, 1);
+        const v = VS0 + (VS1 - VS0) * w;
+        const cPos = atTrail(v);
+        cPos.y = stepY(cPos.z);
+        client.g.visible = true;
+        moveChar(client, cPos, w > 0 && w < 1, v, true);
+        if (w === 0 || w === 1) client.g.rotation.y = Math.PI;
+        sim.tP.copy(front).lerp(new THREE.Vector3(1.6, 3, 18), q);
+        sim.tL.set(0, 4.8, 0).lerp(new THREE.Vector3(0, cPos.y + H + 1.2, cPos.z - 2), q);
+        cap("Our client arrives at Growthora headquarters.");
+      }
+    };
+
+    const tourStep = (dt, t) => {
+      const c = client.g.position;
+      const h = host.g.position;
+      const walking = sim.state.startsWith("WALK:");
+
+      if (sim.state === "TOUR_GATE_OPEN") {
+        sim.wait -= dt;
+        if (sim.wait <= 0) syncUI("TOUR_ENTER", -1, 0, false, 0);
+      }
+
+      if (sim.state === "TOUR_WELCOME") {
+        moveChar(client, c.clone(), false, 0, true);
+        if (sim.rpPhase === 0) {
+          face(client.g, h);
+          face(host.g, c);
+          host.aR.rotation.x = -0.35;
+          sim.rpT += dt;
+          if (sim.rpT >= 0.6) {
+            sim.rpPhase = 1;
+            sim.rpT = 0;
+          }
+        } else if (sim.rpPhase === 1) {
+          face(client.g, h);
+          face(host.g, c);
+          sim.rpT += dt;
+          const u = Math.min(1, sim.rpT / 0.75);
+          poseSeated(rp, 1 - ease5(u));
+          if (u >= 1) {
+            poseSeated(rp, 0);
+            sim.rpPhase = 2;
+            sim.rpT = 0;
+            say("Hello, and welcome to Growthora Advisory.");
+          }
+        } else if (sim.rpPhase === 2) {
+          sim.hs = Math.min(trailLen(), sim.hs + dt * 1.25);
+          moveChar(host, atTrail(sim.hs), true, sim.hs * 1.2, true);
+          face(client.g, h);
+          if (sim.hs >= trailLen()) {
+            sim.rpPhase = 3;
+            sim.hsT = 0;
+          }
+        } else {
+          moveChar(host, h.clone(), false, 0, true);
+          face(host.g, c);
+          face(client.g, h);
+          sim.hsT += dt;
+          host.aR.rotation.x = 0;
+          sim.hsK = Math.max(0, Math.min(1, sim.hsT / 0.45, (2.1 - sim.hsT) / 0.45)) * 0.8;
+          if (sim.hsT > 2.1) {
+            sim.hsK = 0;
+            sim.cur = 0;
+            greet();
+          }
+        }
+      } else if (sim.state === "TOUR_ENTER") {
+        sim.vs = Math.min(trailLen(), sim.vs + dt * 1.35);
+        moveChar(client, atTrail(sim.vs), true, sim.vs, true);
+        sim.gate = Math.abs(c.z - 4.7) < 1.8;
+        if (sim.vs >= trailLen()) arrive();
+      } else if (sim.state === "TOUR_FAREWELL") {
+        moveChar(client, c.clone(), false, 0, true);
+        face(host.g, c);
+        host.aR.rotation.x = -2.6 + Math.sin(t * 7) * 0.35;
+        const f = execs.find((x) => x.id === "founder");
+        if (f) {
+          if (!f.p.seated) face(f.p.g, c);
+          f.p.aR.rotation.x = -2.2 + Math.sin(t * 7) * 0.3;
+        }
+        sim.hold -= dt;
+        if (sim.hold <= 0) leaveCabin();
+      } else if (sim.state === "TOUR_EXIT") {
+        sim.gate = false;
+        sim.vs = Math.min(trailLen(), sim.vs + dt * 1.6);
+        const q = atTrail(sim.vs);
+        if (q.y < 1 && q.z > 6.3) q.y = stepY(q.z);
+        moveChar(client, q, true, sim.vs, true);
+        if (sim.vs >= trailLen()) arrive();
+      } else if (sim.state === "TOUR_EXTERIOR") {
+        sim.wait -= dt;
+        if (sim.wait <= 0) arrive();
+      } else if (walking) {
+        const lag = Math.min(0, sim.cc[sim.cc.length - 1] - trailLen());
+        if (sim.hs + lag - sim.vs < 2.2) sim.hs = Math.min(trailLen(), sim.hs + dt * 1.55);
+        const hm = sim.hs < trailLen() && sim.hs + lag - sim.vs < 2.2;
+        moveChar(host, atTrail(sim.hs), hm, sim.hs * 1.2, true);
+        if (!hm) face(host.g, c);
+        const off = sim.cc[sim.cc.length - 1] - trailLen();
+        const leadGap = sim.hs >= trailLen() ? 1.05 : 1.25;
+        const goal = Math.max(0, off + sim.hs - leadGap);
+        const vm = sim.vs < goal - 0.001;
+        if (vm) {
+          sim.vs = Math.min(goal, sim.vs + dt * 1.65);
+          const ht = sim.trail;
+          const hc = sim.cum;
+          sim.trail = sim.ct;
+          sim.cum = sim.cc;
+          const q = atTrail(sim.vs);
+          sim.trail = ht;
+          sim.cum = hc;
+          moveChar(client, q, true, sim.vs * 1.2, true);
+        } else {
+          moveChar(client, c.clone(), false, 0, true);
+        }
+        if (sim.hs >= trailLen() && sim.vs >= goal - 0.02) arrive();
+      } else if (sim.state === "TOUR_RECEPTION" || sim.state === "TOUR_RECEPTION_FAREWELL") {
+        host.aR.rotation.x = -1.1 + Math.sin(t * 4) * 0.35;
+      }
+
+      let rate = 3;
+      let fov = 45;
+      client.g.visible = true;
+      marker.visible = false;
+      if (!sim.crumbs.length) sim.crumbs = [new THREE.Vector3(0, -0.3, 10), c.clone()];
+      if (sim.crumbs[sim.crumbs.length - 1].distanceTo(c) > 0.12) {
+        sim.crumbs.push(c.clone());
+        if (sim.crumbs.length > 80) sim.crumbs.shift();
+      }
+      const back = (n) => {
+        let a = c;
+        let left = n;
+        for (let i = sim.crumbs.length - 1; i >= 0; i--) {
+          const b = sim.crumbs[i];
+          const l = a.distanceTo(b);
+          if (l >= left && l > 0) return a.clone().lerp(b, left / l);
+          left -= l;
+          a = b;
+        }
+        return a.clone();
+      };
+
+      if (sim.state === "TOUR_OUTSIDE" && !sim.introDone) {
+        if (!sim.introStarted) {
+          sim.introStarted = true;
+          sim.introStart = performance.now();
+          runIntroFrame(0);
+          cam.position.copy(sim.tP);
+          sim.look.copy(sim.tL);
+        }
+        const T = Math.min(INTRO.end, (performance.now() - sim.introStart) / 1000);
+        runIntroFrame(T);
+        if (T >= INTRO.end) finishIntro();
+        sim.crumbs = [];
+        cam.fov = 45;
+        cam.updateProjectionMatrix();
+        return 1 - Math.exp(-dt * 8);
+      }
+      if (sim.state === "TOUR_WELCOME" && sim.rpPhase < 3) {
+        sim.tP.set(1.65, H + 1.68, 4.45);
+        sim.tL.set(-0.08, H + 1.1, 3.35);
+      } else if (sim.state === "TOUR_OUTSIDE" || sim.state === "TOUR_GATE_OPEN") {
+        client.g.position.y = stepY(client.g.position.z);
+        sim.tP.set(1.6, 3, 18);
+        sim.tL.set(0, client.g.position.y + H + 1.2, client.g.position.z - 2);
+      } else if (
+        sim.state === "TOUR_EXTERIOR" ||
+        sim.state === "TOUR_COMPLETE" ||
+        (sim.state === "TOUR_EXIT" && c.y < 1 && c.z > 6.6)
+      ) {
+        const d = cl(27 / cam.aspect, 23, 50);
+        sim.tP.set(5, 3.6, 4 + d);
+        sim.tL.set(1.6, 4.4, 4);
+        rate = 1.6;
+      } else if (sim.state === "TOUR_EXIT" && c.y < 1 && c.x > 4.4) {
+        sim.tP.set(5.4, H + 2.5, 1.9 + (cam.aspect < 1 ? -0.3 : 0));
+        sim.tL.set(7.4, H + 1.7, 5.7);
+        fov = cam.aspect < 1 ? 75 : 58;
+        rate = 2.6;
+      } else if (sim.state === "TOUR_FAREWELL") {
+        sim.tP.set(2.55, 6.4 + H + 1.88, 3.05);
+        sim.tL.set(0.85, 6.4 + H + 1.05, 0.75);
+        fov = cam.aspect < 1 ? 78 : 62;
+        rate = 2.4;
+      } else if (sim.state === "TOUR_EXIT") {
+        const q = back(2.6);
+        sim.tP.set(q.x, q.y + 2.2 + H, q.z);
+        sim.tL.set(c.x, c.y + 1 + H, c.z);
+        fov = cam.aspect < 1 ? 75 : 62;
+        rate = 4;
+      } else {
+        const q = back(2.3);
+        const near = Math.max(0, 1.4 - Math.hypot(q.x - c.x, q.z - c.z));
+        sim.tP.set(q.x, q.y + 2.15 + H + near * 0.3, q.z);
+        let x = (c.x + h.x) / 2;
+        let y = (c.y + h.y) / 2 + 1.15;
+        let z = (c.z + h.z) / 2;
+        fov = cam.aspect < 1 ? 75 : 62;
+        rate = walking ? 4 : 2.5;
+        const W = !walking && STOP_WIDE_CAM[sim.cur];
+        if (W && sim.state !== "TOUR_ENTER") {
+          const fy = [0, 0, 0, 3.2, 3.2, 6.4, 6.4, 6.4][sim.cur] + H;
+          const age =
+            sim.revC === sim.cur
+              ? (performance.now() - sim.revT) / 1000
+              : ((sim.revC = sim.cur), (sim.revT = performance.now()), 0);
+          const a =
+            sim.yaw -
+            0.22 * Math.pow(Math.max(0, 1 - age / 4.5), 2) +
+            (sim.spin ? Math.sin(t * 0.5) * 0.9 : 0);
+          const ux = W[3] - W[0];
+          const uz = W[5] - W[2];
+          sim.tP.set(W[0], fy + Math.min(W[1], 1.95), W[2]);
+          x = W[0] + ux * Math.cos(a) + uz * Math.sin(a);
+          z = W[2] - ux * Math.sin(a) + uz * Math.cos(a);
+          y = fy + W[4] - H + sim.pitch * 2;
+          fov = cam.aspect < 1 ? 80 : 64;
+          rate = 2.4;
+          sim.pitch = Math.max(-0.12, Math.min(0.12, sim.pitch));
+          if (sim.dx === null && !sim.panelOpen) {
+            sim.hold -= dt;
+            if (sim.hold <= 0) nextStop();
+          }
+        } else if (!walking && sim.state !== "TOUR_ENTER") {
+          const F = [
+            [-1.2, 2.2],
+            [-6.8, 2],
+            [7.5, -1.5],
+            [-6.6, -2],
+            [7, -1],
+            [-6.5, 2.5],
+            [7.0, -2.0],
+            [0.9, 0.6],
+            [h.x, h.z],
+          ][sim.cur];
+          x += (F[0] - x) * 0.35;
+          z += (F[1] - z) * 0.35;
+          const dx_ = x - sim.tP.x;
+          const dz_ = z - sim.tP.z;
+          const cy = Math.cos(sim.yaw);
+          const sy = Math.sin(sim.yaw);
+          x = sim.tP.x + dx_ * cy + dz_ * sy;
+          z = sim.tP.z - dx_ * sy + dz_ * cy;
+          y += sim.pitch * 2;
+          if (sim.dx === null && !sim.panelOpen) {
+            sim.hold -= dt;
+            if (sim.hold <= 0) nextStop();
+          }
+        }
+        sim.tL.set(x, y + H, z);
+      }
+
+      if (sim.cmv && sim.idx === 1 && c.y < 1 && c.x > -1.4) {
+        sim.tP.set(0.9, H + 2.6, 4.05);
+        sim.tL.set((c.x + h.x) / 2, H + 1, (c.z + h.z) / 2);
+        fov = cam.aspect < 1 ? 68 : 52;
+        rate = 2.5;
+      } else if (sim.cmv && sim.idx === 1 && c.y < 1 && c.x > -5.4) {
+        sim.tP.set(-1.3, H + 2.4, 4);
+        sim.tL.set(c.x - 0.6, H + 1, c.z);
+        fov = cam.aspect < 1 ? 68 : 52;
+        rate = 2.5;
+      }
+
+      gateSign(false);
+      cam.fov += (fov - cam.fov) * Math.min(1, dt * 3);
+      cam.updateProjectionMatrix();
+      return 1 - Math.exp(-dt * rate);
+    };
+
     const resize = () => {
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
@@ -1592,72 +1309,150 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
     resize();
     window.addEventListener("resize", resize);
 
-    let dx = null;
-    let dy = 0;
     const onPointerDown = (e) => {
-      dx = e.clientX;
-      dy = e.clientY;
+      if (sim.mode === "orbit") {
+        sim.dragOrbit = true;
+        sim.px = e.clientX;
+        sim.py = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+        canvas.style.cursor = "grabbing";
+        return;
+      }
+      sim.dx = e.clientX;
+      sim.dy = e.clientY;
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = "grabbing";
     };
+
     const onPointerUp = () => {
-      dx = null;
+      sim.dragOrbit = false;
+      sim.dx = null;
+      sim.lastOrbitDrag = performance.now();
       canvas.style.cursor = "grab";
     };
+
     const onPointerMove = (e) => {
-      if (dx !== null) {
-        tour.yaw += (e.clientX - dx) * 0.005;
-        tour.pitch = cl(tour.pitch + (e.clientY - dy) * 0.004, -1.3, 1.3);
-        dx = e.clientX;
-        dy = e.clientY;
+      if (sim.dragOrbit && sim.mode === "orbit") {
+        sim.az = cl(sim.az - (e.clientX - sim.px) * 0.006, -1.15, 1.15);
+        sim.el = cl(sim.el + (e.clientY - sim.py) * 0.005, 0.05, 0.3);
+        sim.px = e.clientX;
+        sim.py = e.clientY;
+        sim.lastOrbitDrag = performance.now();
+        return;
+      }
+      if (sim.dx !== null) {
+        sim.yaw += (e.clientX - sim.dx) * 0.005;
+        sim.pitch = cl(sim.pitch + (e.clientY - sim.dy) * 0.004, -1.3, 1.3);
+        sim.dx = e.clientX;
+        sim.dy = e.clientY;
       }
     };
+
+    const onWheel = (e) => {
+      if (sim.mode === "orbit") {
+        sim.rad = cl(sim.rad + e.deltaY * 0.02, 16, 50);
+        sim.lastOrbitDrag = performance.now();
+        e.preventDefault();
+      }
+    };
+
     const onKeyDown = (e) => {
-      if (!/^TOUR_(?!OUTSIDE|GATE|ENTER|EXIT|COMPLETE)/.test(tour.state)) return;
-      if (e.key === "ArrowLeft") tour.yaw += 0.08;
-      else if (e.key === "ArrowRight") tour.yaw -= 0.08;
-      else if (e.key === "ArrowUp") tour.pitch = cl(tour.pitch - 0.06, -1.3, 1.3);
-      else if (e.key === "ArrowDown") tour.pitch = cl(tour.pitch + 0.06, -1.3, 1.3);
+      if (sim.mode !== "tour" || !/^TOUR_(?!OUTSIDE|GATE|ENTER|EXIT|COMPLETE)/.test(sim.state)) {
+        return;
+      }
+      if (e.key === "ArrowLeft") sim.yaw += 0.08;
+      else if (e.key === "ArrowRight") sim.yaw -= 0.08;
+      else if (e.key === "ArrowUp") sim.pitch = cl(sim.pitch - 0.06, -1.3, 1.3);
+      else if (e.key === "ArrowDown") sim.pitch = cl(sim.pitch + 0.06, -1.3, 1.3);
       else return;
       e.preventDefault();
     };
 
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("keydown", onKeyDown);
 
     resetTour();
+    renderer.compile(scene, cam);
 
     const clk = new THREE.Clock();
     let rafId = 0;
+    let frameN = 0;
+    let slow = 0;
 
     const animate = () => {
       rafId = window.requestAnimationFrame(animate);
-      const dt = Math.min(clk.getDelta(), 0.05);
+      const raw = clk.getDelta();
+      const dt = Math.min(raw, 0.05);
       const t = clk.elapsedTime;
       const nowSec = performance.now() / 1000;
 
+      const isLanding = sim.state === "TOUR_OUTSIDE" && !sim.introDone;
+      renderer.shadowMap.needsUpdate =
+        frameN++ === 0 ||
+        (isLanding ? frameN % 6 === 0 : frameN % 16 === 0) ||
+        Math.abs(sim.eveningTarget - sim.eveningK) > 0.01;
+      slow += ((raw > 0.033 ? 1 : 0) - slow) * 0.02;
+      if (slow > 0.7 && renderer.getPixelRatio() > 1.1) {
+        renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() - 0.25));
+        resize();
+        slow = 0;
+      }
+
+      // Day / Evening lighting interpolation
+      if (Math.abs(sim.eveningTarget - sim.eveningK) > 0.001) {
+        sim.eveningK += (sim.eveningTarget - sim.eveningK) * 0.12;
+        if (sim.introDone || sim.state !== "TOUR_OUTSIDE") {
+          sun.color.copy(sunDay).lerp(sunEvening, sim.eveningK);
+        }
+        sun.intensity = baseSunInt * (1 - 0.6 * sim.eveningK);
+        if (hemiLight) hemiLight.intensity = baseHemiInt * (1 - 0.3 * sim.eveningK);
+        renderer.toneMappingExposure = baseExposure * (1 - 0.15 * sim.eveningK);
+        if (scene.fog) scene.fog.color.copy(fogDay).lerp(fogEvening, sim.eveningK);
+      }
+
+      // Articulated employee animations
       seatedP.forEach((p) => {
-        p.aL.rotation.x = -1.1 + Math.sin(t * 9 + p.ph) * 0.1;
-        p.aR.rotation.x = -1.1 + Math.cos(t * 11 + p.ph) * 0.1;
-        p.b.rotation.x = Math.sin(t * 0.8 + p.ph) * 0.03;
+        p.aL.rotation.x = -0.72 + Math.sin(t * 9 + p.ph) * 0.03;
+        p.aR.rotation.x = -0.72 + Math.cos(t * 11 + p.ph) * 0.03;
+        p.eL.rotation.x = -0.85 + Math.sin(t * 9 + p.ph) * 0.07;
+        p.eR.rotation.x = -0.85 + Math.cos(t * 11 + p.ph) * 0.07;
+        p.b.rotation.x = 0.03 + Math.sin(t * 0.8 + p.ph) * 0.02;
       });
       idle.forEach((p) => {
+        if (p === rp && sim.mode === "tour") return;
         p.aR.rotation.x = -0.8 + Math.sin(t * 2.5 + p.ph) * 0.35;
         p.b.rotation.y = Math.sin(t * 0.7 + p.ph) * 0.15;
       });
+      if (sim.fRcpTalk) {
+        rp.aR.rotation.x = -1.2 + Math.sin(t * 3) * 0.3;
+        rp.aL.rotation.x = -0.5 + Math.sin(t * 2.2) * 0.25;
+      }
       execs.forEach((x) => {
-        const a = tour.talk && x.id === tour.curId ? 1 : 0.25;
-        x.p.aR.rotation.x = -0.5 + Math.sin(t * 3 + x.p.ph) * 0.4 * a;
-        x.p.aL.rotation.x = -0.3 + Math.sin(t * 2.4 + 1) * 0.3 * a;
-        x.p.b.rotation.y = Math.sin(t * 0.8 + x.p.ph) * 0.08 * a;
+        const a =
+          (sim.mode === "tour" ? sim.talk && x.id === sim.curId : sim.fTalk && x.id === sim.fCurId)
+            ? 1
+            : 0.25;
+        if (x.p.seated) {
+          x.p.aR.rotation.x = -0.68 + Math.sin(t * 3 + x.p.ph) * 0.22 * a;
+          x.p.aL.rotation.x = -0.62 + Math.sin(t * 2.4 + 1) * 0.18 * a;
+          x.p.b.rotation.y = Math.sin(t * 0.8 + x.p.ph) * 0.04 * a;
+        } else {
+          x.p.aR.rotation.x = -0.5 + Math.sin(t * 3 + x.p.ph) * 0.4 * a;
+          x.p.aL.rotation.x = -0.3 + Math.sin(t * 2.4 + 1) * 0.3 * a;
+          x.p.b.rotation.y = Math.sin(t * 0.8 + x.p.ph) * 0.08 * a;
+        }
       });
       walkers.forEach((w) => stepWalker(w, dt));
       marker.position.y = 2 + Math.sin(t * 4) * 0.06;
 
-      // LED chart & Sales headsets animation
+      // Live screens & sales headsets
       ledDraw(nowSec);
+      dashDraw(nowSec);
+      founderLedDraw(nowSec);
+      opsLedDraw(nowSec);
       salesP.forEach((p, i) => {
         if (i % 3 === 1) {
           p.aL.rotation.x = -0.55;
@@ -1668,10 +1463,15 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         }
       });
 
-      // Sliding corridor/cabin doors + HR cabin door
+      // Keep plant rotations steady
+      plantsList.forEach((p) => {
+        p.rotation.y = p.userData.fixY;
+      });
+
+      // Sliding doors + HR cabin door + Exit Gate
       mDoors.forEach((d) => {
         const near = d.exit
-          ? tour.state === "TOUR_EXIT" && Math.abs(client.g.position.z - 4.7) < 1.8
+          ? sim.state === "TOUR_EXIT" && Math.abs(client.g.position.z - 4.7) < 1.8
           : [client, host].some(
               (p) =>
                 Math.abs(p.g.position.y - d.y) < 0.5 &&
@@ -1689,111 +1489,197 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         cabinDoor.position.z = cd.z - cd.o * 1.5;
       }
 
-      // Main entrance double doors
-      const nearGate = tour.gate;
-      tour.dOpen += ((nearGate ? 1 : 0) - tour.dOpen) * Math.min(1, dt * 3.5);
-      doors[0].position.x = -(0.6 + tour.dOpen * 1.15);
-      doors[1].position.x = 0.6 + tour.dOpen * 1.15;
-      sensorMat.color.setHex(nearGate ? 0x30e060 : 0xff4020);
+      exitDoor(
+        dt,
+        client.g.position,
+        client.g.visible && (sim.mode === "follow" || sim.mode === "leave" || sim.state === "TOUR_EXIT")
+      );
 
-      // Tour Step Machine
-      const c = client.g.position;
-      const h = host.g.position;
-      const walking = tour.state.startsWith("WALK:");
-
-      if (tour.state === "TOUR_GATE_OPEN") {
-        tour.wait -= dt;
-        if (tour.wait <= 0) {
-          syncUI("TOUR_ENTER", -1, 0, false, 0);
+      let nearMainDoor =
+        client.g.visible &&
+        Math.abs(client.g.position.x) < 2.2 &&
+        Math.abs(client.g.position.z - 4.7) < 3.3;
+      for (const w of walkers) {
+        if (Math.abs(w.g.position.x) < 2.2 && Math.abs(w.g.position.z - 4.7) < 3.3) {
+          nearMainDoor = true;
         }
       }
+      if (sim.mode === "tour") {
+        nearMainDoor =
+          sim.gate ||
+          (client.g.visible && Math.abs(client.g.position.x) < 2.2 && Math.abs(client.g.position.z - 4.7) < 3.5);
+      }
+      sim.dOpen += ((nearMainDoor ? 1 : 0) - sim.dOpen) * Math.min(1, dt * 3.5);
+      doors[0].position.x = -(0.6 + sim.dOpen * 1.15);
+      doors[1].position.x = 0.6 + sim.dOpen * 1.15;
+      sensorMat.color.setHex(nearMainDoor ? 0x30e060 : 0xff4020);
 
-      if (tour.state === "TOUR_ENTER" || tour.state === "TOUR_EXIT") {
-        if (tour.state === "TOUR_EXIT" && tour.vs < 0) {
-          tour.vs += dt;
-          const shake = -1.35 + Math.sin(t * 12) * 0.12;
-          client.aR.rotation.x = shake;
-          host.aR.rotation.x = shake;
-          if (tour.vs >= 0) tour.vs = 0;
-        } else {
-          tour.vs = Math.min(len(), tour.vs + dt * 1.7);
-          moveChar(client, at(tour.vs), true, tour.vs);
-          tour.gate = tour.state === "TOUR_ENTER" && Math.abs(c.z - 4.7) < 1.8;
-          if (tour.state === "TOUR_EXIT") {
-            face(host.g, c);
-            host.aR.rotation.x = -2.6 + Math.sin(t * 7) * 0.35;
+      // Keep exterior glass and entrance doors clear at all times (no frosted privacy overlay on start or exit)
+      extPanels.visible = false;
+      doorPrivacy.forEach((dp) => {
+        dp.visible = false;
+      });
+      glass.opacity = 0.13;
+      glass.roughness = 0.04;
+      glass.metalness = 0.7;
+      glass.color.setHex(0xd3edf5);
+      glass.depthWrite = false;
+      doorM.opacity = 0.2;
+      doorM.roughness = 0.04;
+      doorM.metalness = 0.7;
+      doorM.color.setHex(0xcdeaf3);
+      doorM.depthWrite = false;
+
+      let k = 1 - Math.exp(-dt * 4);
+      if (sim.mode === "orbit") {
+        const vz = visitor.g.position.z;
+        const entering = (vz > 3 && vz < 11.5) || nearMainDoor;
+        sim.rotK += ((entering ? 0 : 1) - sim.rotK) * Math.min(1, dt * 3);
+        if (sim.auto && !sim.dragOrbit && performance.now() - sim.lastOrbitDrag > 2200) {
+          sim.az += dt * 0.17 * sim.rotK;
+          if (entering) {
+            const tg = Math.round(sim.az / 6.2832) * 6.2832 + 0.35;
+            sim.az += (tg - sim.az) * Math.min(1, dt * 1.1);
           }
-          if (tour.vs >= len()) arrive();
         }
-      } else if (walking) {
-        if (tour.hs - tour.vs < 2.4) tour.hs = Math.min(len(), tour.hs + dt * 1.6);
-        const hm = tour.hs < len() && tour.hs - tour.vs < 2.4;
-        moveChar(host, at(tour.hs), hm, tour.hs);
-        if (!hm) face(host.g, c);
-        const tv = tour.hs - 1.05;
-        const vm = tour.vs < tv;
-        if (vm) tour.vs = Math.min(tv, tour.vs + dt * 1.7);
-        if (tour.vs >= 0 && (vm || tv > tour.cum[1])) {
-          moveChar(client, at(tour.vs), vm, tour.vs);
+        orbitT();
+        k = 1 - Math.exp(-dt * 6);
+      } else if (sim.mode === "approach") {
+        const tg = Math.round(sim.az / 6.2832) * 6.2832;
+        sim.az += (tg - sim.az) * Math.min(1, dt * 1.6);
+        sim.rad += (19 - sim.rad) * Math.min(1, dt * 1.6);
+        sim.el += (0.17 - sim.el) * Math.min(1, dt * 1.6);
+        orbitT();
+        k = 1 - Math.exp(-dt * 6);
+        if (Math.abs(tg - sim.az) < 0.1 && Math.abs(sim.rad - 19) < 0.8) {
+          sim.mode = "follow";
+          setNavMode("follow");
+          sim.fCurId = "out0";
+          sim.fDept = null;
+          sim.fDocsFlow = false;
+          startTrip("rcp");
+          sim.fChS = sim.fCamH = Math.PI;
+          sim.fBlend = 0;
+          client.g.visible = true;
+          marker.visible = true;
+          freeClientStep(0);
         }
-        if (tour.hs >= len() && tour.vs >= tv - 0.02) arrive();
-      } else if (
-        tour.state === "TOUR_RECEPTION" ||
-        tour.state === "TOUR_RECEPTION_FAREWELL"
-      ) {
-        host.aR.rotation.x = -1.1 + Math.sin(t * 4) * 0.35;
+      } else if (sim.mode === "follow") {
+        const mv = freeClientStep(dt);
+        const c = client.g.position;
+        sim.fBlend = Math.min(1, sim.fBlend + dt * 0.4);
+        if (!mv && sim.fTripTo) {
+          const id = sim.fTripTo;
+          sim.fTripTo = null;
+          sim.fCurId = id;
+          onFreeArrive(id);
+        }
+        if (!sim.fWideDone && sim.fEntryS >= 0 && sim.fCs >= sim.fEntryS - 0.01) {
+          sim.fWideDone = true;
+          sim.fWideUntil = t + 3.2;
+        }
+        let dh = sim.fChS - sim.fCamH;
+        dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        sim.fCamH += dh * Math.min(1, dt * 1.8);
+        const o = sm(cl((c.z - 4.2) / 5, 0, 1));
+        const zn = zoneOf(c);
+        const dist = (c.y < 1 && !zn ? 4.8 : 3.7) * (1 - o) + 8 * o;
+        let x = c.x - Math.sin(sim.fCamH) * dist;
+        let z = c.z - Math.cos(sim.fCamH) * dist;
+        let y = c.y + 1.9 * (1 - o) + 3.4 * o;
+        if (zn) {
+          x = cl(x, zn[0], zn[1]);
+          z = cl(z, zn[2], zn[3]);
+          const lv = c.y > 5.5 ? 6.4 : c.y > 2.5 ? 3.2 : 0;
+          y = Math.min(
+            y,
+            zn[4] ? lv + 2.6 : c.y > 5.5 ? 9.1 : z < -1 && c.y < 1.6 ? 2.6 : 5.9
+          );
+        }
+        y = Math.max(y, c.y + 1.2);
+        const d2 = Math.hypot(x - c.x, z - c.z);
+        if (d2 < 2.4) y += (2.4 - d2) * 0.7;
+        sim.tP.set(x, y + H, z);
+        sim.tL.set(
+          c.x + Math.sin(sim.fCamH) * 1.3,
+          c.y + 1.2 + H,
+          c.z + Math.cos(sim.fCamH) * 1.3
+        );
+        k = 1 - Math.exp(-dt * (1.4 + 3 * sim.fBlend));
+        if (t < sim.fWideUntil && sim.fTripTo && FLOOR_PLAN[sim.fTripTo]) {
+          const w = deptGeo(sim.fTripTo).wide;
+          const y0 = FLOOR_PLAN[sim.fTripTo].y;
+          sim.tP.set(w[0], y0 + w[1] + H, w[2]);
+          sim.tL.set(w[3], y0 + w[4] + H, w[5]);
+          k = 1 - Math.exp(-dt * 2.2);
+        }
+        const V = FREE_STILL_VIEWS[sim.fCurId];
+        const still = !mv && !sim.fTripTo && V;
+        client.g.visible = !still;
+        if (still) {
+          const y0 = FLOOR_PLAN[sim.fCurId] ? FLOOR_PLAN[sim.fCurId].y : 0;
+          sim.tP.set(V[0], y0 + V[1] + H, V[2]);
+          sim.tL.set(V[3], y0 + V[4] + H, V[5]);
+          k = 1 - Math.exp(-dt * 3);
+        }
+        const loc = mv
+          ? "Walking…"
+          : FLOOR_PLAN[sim.fCurId]
+            ? `${DEPTS[sim.fCurId].n} · ${DEPTS[sim.fCurId].fl}`
+            : sim.fCurId === "rcp"
+              ? "Reception"
+              : "";
+        if (loc !== sim.fTxt) {
+          sim.fTxt = loc;
+          setWhereText(loc);
+        }
+      } else if (sim.mode === "leave") {
+        orbitT();
+        k = 1 - Math.exp(-dt * 2.2);
+        if (cam.position.distanceTo(sim.tP) < 1.5) {
+          sim.mode = "orbit";
+          setNavMode("orbit");
+          client.g.visible = false;
+          sim.fCurId = "out0";
+        }
+      } else if (sim.mode === "tour") {
+        k = tourStep(dt, t);
+        tourFix(dt);
       }
 
-      if (tour.talk && !walking && tour.state !== "TOUR_ENTER" && tour.state !== "TOUR_EXIT") {
+      if (sim.fTalk && sim.mode === "follow" && sim.fCurId !== sim.fTripTo) {
         client.aR.rotation.x = -0.5 + Math.sin(t * 3 + 1.5) * 0.35;
         client.aL.rotation.x = -0.3 + Math.sin(t * 2.6) * 0.25;
       }
 
-      // Camera Following
-      const aspPad = cam.aspect < 1.35 ? (1.35 - cam.aspect) * 14 : 0;
-      let rate = 3;
-      let fov = 45;
-      client.g.visible = true;
-      if (tour.state === "TOUR_OUTSIDE" || tour.state === "TOUR_GATE_OPEN") {
-        tour.tP.set(0, 4.6, 25.5 + aspPad);
-        tour.tL.set(0, 5.15, 4.7);
-      } else if (tour.state === "TOUR_COMPLETE") {
-        tour.tP.set(3.2, 4.8, 26.5 + aspPad);
-        tour.tL.set(0, 5.15, 4.7);
-      } else if (tour.state === "TOUR_ENTER" || walking) {
-        const p = at(tour.vs - 2);
-        tour.tP.set(p.x, p.y + 2.05 + H, p.z);
-        const q = walking ? h : at(tour.vs + 2);
-        tour.tL.set((q.x + c.x) / 2, (q.y + c.y) / 2 + 1.1 + H, (q.z + c.z) / 2);
-      } else if (tour.state === "TOUR_EXIT") {
-        tour.tP.set(1.6, 2.1 + H, 2.2);
-        tour.tL.set(c.x * 0.5, c.y + 1.1 + H, c.z);
-      } else {
-        const v = TOUR_VPS[tour.cur];
-        const y = v[1] + 1.65 + H;
-        const cp = Math.cos(tour.pitch);
-        tour.tP.set(v[0], y, v[2]);
-        tour.tL.set(
-          v[0] + Math.sin(tour.yaw) * cp * 2,
-          y + Math.sin(tour.pitch) * 2,
-          v[2] + Math.cos(tour.yaw) * cp * 2
-        );
-        fov = 68;
-        rate = 6;
-        client.g.visible = false;
-        if (dx === null && !tour.panelOpen) {
-          tour.hold -= dt;
-          if (tour.hold <= 0) nextStop();
+      cam.position.lerp(sim.tP, k);
+      sim.look.lerp(sim.tL, k);
+      cam.lookAt(sim.look);
+
+      // Articulated knee & elbow kinematics + handshake interpolation
+      PEOPLE.forEach((p) => {
+        if (p.seated) return;
+        p.kL.rotation.x = Math.max(0, p.lL.rotation.x) * 1.3 + 0.03;
+        p.kR.rotation.x = Math.max(0, p.lR.rotation.x) * 1.3 + 0.03;
+        p.eL.rotation.x = -0.25 + Math.min(0, p.aL.rotation.x) * 0.7;
+        p.eR.rotation.x = -0.25 + Math.min(0, p.aR.rotation.x) * 0.7;
+      });
+      [client, rp].forEach((p) => {
+        const hs = sim.hsK || 0;
+        if (!hs) {
+          if (p.sh) {
+            p.aL.rotation.z = p.sh;
+            p.sh = 0;
+          }
+          return;
         }
-      }
+        p.sh = p.sh || p.aL.rotation.z || 1e-6;
+        const b = Math.sin(t * 9) * 0.045 * hs;
+        p.aL.rotation.x = -0.5 * hs + b;
+        p.aL.rotation.z = 0.42 * hs;
+        p.eL.rotation.x = -0.25 - 0.55 * hs;
+      });
 
-      cam.fov += (fov - cam.fov) * Math.min(1, dt * 3);
-      cam.updateProjectionMatrix();
-
-      const k = 1 - Math.exp(-dt * rate);
-      cam.position.lerp(tour.tP, k);
-      tour.look.lerp(tour.tL, k);
-      cam.lookAt(tour.look);
       renderer.render(scene, cam);
     };
 
@@ -1804,6 +1690,7 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
       window.removeEventListener("resize", resize);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("keydown", onKeyDown);
       scene.traverse((obj) => {
@@ -1814,48 +1701,169 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         }
       });
       textures.forEach((tx) => tx.dispose());
+      videos.forEach((v) => {
+        v.pause();
+        v.src = "";
+      });
       renderer.dispose();
       canvas.remove();
     };
   }, [say]);
 
+  // Close audio context on unmount
   useEffect(() => {
-    if (simRef.current) simRef.current.setConsultOpen(Boolean(consultDept));
-  }, [consultDept]);
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.close().catch(() => {});
+        audioRef.current = null;
+      }
+    };
+  }, []);
 
-  const activeDept = consultDept ? DEPTS[consultDept] : null;
-  const isInsideStop = !/^TOUR_(OUTSIDE|COMPLETE)$/.test(tourState);
-  const canGoBack =
-    /^TOUR_(?!OUTSIDE|GATE|ENTER|EXIT|COMPLETE)/.test(tourState) && !tourState.startsWith("WALK:");
+  // Pause auto-advance while forms/drawers are open
+  useEffect(() => {
+    if (simRef.current) simRef.current.setConsultOpen(Boolean(consultDept) || sheetOpen);
+  }, [consultDept, sheetOpen]);
+
+  const toggleSound = () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioRef.current) {
+      const ac = new AC();
+      const buf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      let v = 0;
+      for (let i = 0; i < d.length; i++) {
+        v = (v + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+        d[i] = v * 0.35 + (Math.random() < 0.00012 ? (Math.random() - 0.5) * 0.5 : 0);
+      }
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(ac.destination);
+      src.start();
+      audioRef.current = ac;
+      setSoundOn(true);
+    } else if (audioRef.current.state === "running") {
+      audioRef.current.suspend();
+      setSoundOn(false);
+    } else {
+      audioRef.current.resume();
+      setSoundOn(true);
+    }
+  };
+
+  const toggleEvening = () => {
+    const next = !eveningMode;
+    setEveningMode(next);
+    simRef.current?.setEvening(next);
+  };
+
+  const toggleSpin = () => {
+    const next = !spinActive;
+    setSpinActive(next);
+    simRef.current?.setSpin(next);
+  };
+
+  const handleHome = () => {
+    setSpinActive(false);
+    simRef.current?.setSpin(false);
+    setEveningMode(false);
+    simRef.current?.setEvening(false);
+    simRef.current?.resetTour();
+  };
+
+  const handleMapClick = (label) => {
+    if (navMode !== "follow") return;
+    const match = Object.keys(DEPTS).find((id) =>
+      DEPTS[id].n.toLowerCase().includes(label.toLowerCase())
+    );
+    if (label === "Reception") simRef.current?.goFreeDept("rcp");
+    else if (match) simRef.current?.goFreeDept(match);
+  };
+
+  // Service Desk handlers
+  const setField = (k, val) => setLeadForm((s) => ({ ...s, [k]: val }));
+  const setExtra = (k, val) => setLeadForm((s) => ({ ...s, x: { ...s.x, [k]: val } }));
+
+  const appDev =
+    /app/i.test(leadForm.x.brand_need) || /\bapp (development|developer)|mobile app/i.test(leadForm.desc);
+
+  const handleLeadSubmit = (e) => {
+    e.preventDefault();
+    const trimmed = {
+      ...leadForm,
+      name: leadForm.name.trim(),
+      company: leadForm.company.trim(),
+      mobile: leadForm.mobile.trim(),
+      email: leadForm.email.trim(),
+      state: leadForm.state.trim(),
+      city: leadForm.city.trim(),
+      desc: leadForm.desc.trim(),
+    };
+    const errors = validateLeadForm(trimmed);
+    const list = Object.values(errors);
+    if (list.length) {
+      setFormErr(list);
+      return;
+    }
+    setFormErr([]);
+    setActiveLead(trimmed);
+    const rec = recommendDept(trimmed);
+    setRecData(rec);
+    setSheetStep(rec.uncertain ? "followup" : "rec");
+  };
+
+  const confirmDepartment = (id) => {
+    setActiveLead((prev) => ({ ...(prev || leadForm), dept: id }));
+    simRef.current?.confirmFreeDept(id);
+  };
 
   const handleBookSend = () => {
     const m = bookMobile.trim();
     const e = bookEmail.trim();
-    const n = bookName.trim();
+    const n = activeLead ? activeLead.name : bookName.trim();
     if (!n || !(m || e) || !bookConsent) {
       setBookErr("Please add your name, a mobile or email, and tick consent.");
       return;
     }
-    if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) {
-      setBookErr("Email looks invalid.");
-      return;
-    }
-    if (
-      m &&
-      !/^(\+91[\s-]?)?[6-9]\d{9}$/.test(m.replace(/[\s-]/g, "").replace(/^\+91/, "+91"))
-    ) {
-      setBookErr("Enter a valid 10-digit Indian mobile number.");
+    const check = validateLeadForm({
+      name: n,
+      company: "x",
+      industry: "x",
+      stage: "x",
+      cat: consultDept || "sales",
+      mobile: m,
+      email: e,
+      desc: "",
+    });
+    if (check.mobile || check.email) {
+      setBookErr(check.mobile || check.email);
       return;
     }
     setBookErr("");
     setBookStatus(
-      `Callback requested for ${activeDept.n} (${bookTime}). Our advisory team will contact you, or call 1800 410 2598.`
+      `Callback requested for ${DEPTS[consultDept]?.n || "Growthora"} (${bookTime}). Our advisory team will contact you, or call 1800 410 2598.`
     );
   };
 
+  const activeDept = consultDept ? DEPTS[consultDept] : null;
+  const activeFloor = getFloorLabel(whereText);
+  const isInsideTour = navMode === "tour" && !/^TOUR_(OUTSIDE|COMPLETE)$/.test(tourState);
+  const isInsideAny = isInsideTour || navMode === "follow" || navMode === "approach";
+  const canGoBack =
+    navMode === "tour" &&
+    /^TOUR_(?!OUTSIDE|GATE|ENTER|EXIT|COMPLETE)/.test(tourState) &&
+    !tourState.startsWith("WALK:");
+
+  const leadInfoForDept =
+    activeLead && (activeLead.dept === consultDept || (consultDept === "sales" && TO_SALES.includes(activeLead.dept)))
+      ? activeLead
+      : null;
+
   return (
     <section
-      className={`ighq-hero ${isInsideStop ? "is-inside" : ""}`}
+      className={`ighq-hero ${isInsideAny ? "is-inside" : ""}`}
       ref={containerRef}
       aria-label="Growthora HQ Guided Office Tour"
     >
@@ -1867,26 +1875,88 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         <span className="ighq-meta">Drag to look around</span>
       </div>
 
-      {/* Center Location Pill */}
-      {isInsideStop && <div className="ighq-panel ighq-where">{whereText}</div>}
+      {/* Welcome Title Banner (only during initial outside landing, fades cleanly before entry/UI pills) */}
+      {!isInsideAny && !introDoneUI && (
+        <div className={`ighq-title-banner ${showWelcomeBanner ? "" : "is-faded"}`}>
+          <b>WELCOME TO GROWTHORA ADVISORY</b>
+          <span>Where businesses transform into growth stories.</span>
+        </div>
+      )}
+
+      {/* Left Utility Toolbar */}
+      <div className="ighq-toolbar">
+        <button type="button" onClick={handleHome}>
+          Home
+        </button>
+        <button
+          type="button"
+          className={showFloorMap ? "is-active" : ""}
+          onClick={() => setShowFloorMap((v) => !v)}
+        >
+          Floor map
+        </button>
+        <button type="button" className={spinActive ? "is-active" : ""} onClick={toggleSpin}>
+          360°
+        </button>
+        <button type="button" className={soundOn ? "is-active" : ""} onClick={toggleSound}>
+          Sound: {soundOn ? "on" : "off"}
+        </button>
+        <button type="button" className={eveningMode ? "is-active" : ""} onClick={toggleEvening}>
+          {eveningMode ? "Evening" : "Day"}
+        </button>
+      </div>
+
+      {/* Center Location Pill with YOU ARE HERE + Floor */}
+      {isInsideAny && (
+        <div className="ighq-panel ighq-where" data-floor={activeFloor}>
+          {whereText}
+        </div>
+      )}
 
       {/* Top-right Tour Progress Checklist */}
-      <div className="ighq-panel ighq-prog" aria-label="Growthora office tour progress">
-        <strong>Growthora office tour</strong>
-        <div className="ighq-prog-list">
-          {TOUR_NAMES.map((name, i) => {
-            const cls = i === tourIdx ? "is-now" : "";
-            const sym =
-              i === tourIdx ? "● " : i < tourDone || (i === tourDone && i !== tourIdx) ? "✓ " : "○ ";
-            return (
-              <div key={name} className={cls}>
-                {sym}
-                {name}
-              </div>
-            );
-          })}
+      {navMode === "tour" && (
+        <div className="ighq-panel ighq-prog" aria-label="Growthora office tour progress">
+          <strong>Growthora office tour</strong>
+          <div className="ighq-prog-list">
+            {TOUR_NAMES.map((name, i) => {
+              const cls = i === tourIdx ? "is-now" : "";
+              const sym =
+                i === tourIdx
+                  ? "● "
+                  : i < tourDone || (i === tourDone && i !== tourIdx && tourIdx >= 0)
+                    ? "✓ "
+                    : "○ ";
+              return (
+                <div key={name} className={cls}>
+                  {sym}
+                  {name}
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Bottom-right Interactive Floor Map */}
+      {showFloorMap && (
+        <div className={`ighq-panel ighq-map ${navMode === "follow" ? "is-free" : ""}`}>
+          {FLOOR_MAP_ITEMS.map(([floor, names]) => (
+            <div key={floor}>
+              <div className={`ighq-map-floor ${activeFloor === floor ? "is-on" : ""}`}>{floor}</div>
+              {names.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className="ighq-map-link"
+                  onClick={() => handleMapClick(n)}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Status / Speech Caption */}
       {caption && (
@@ -1895,112 +1965,711 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         </div>
       )}
 
-      {/* Department Info Drawer */}
-      {consultDept && activeDept && (
-        <aside className="ighq-panel ighq-consult" aria-label="Department information">
-          <h3>{activeDept.n}</h3>
-          <small>{activeDept.fl}</small>
-          <p>{activeDept.about}</p>
-          <p>
-            <strong>Services here:</strong> {activeDept.svc.join(", ")}
-          </p>
-          <p>No documents are needed for the first conversation.</p>
-          <p>
-            <strong>Next steps:</strong>
-          </p>
-          <ol>
-            <li>Book a consultation with the expert.</li>
-            <li>The expert confirms scope and the exact documents.</li>
-            <li>Share documents via the secure, consent-based upload.</li>
-          </ol>
-
-          <div className="ighq-form-btns">
+      {/* Growthora Service Desk Tablet (#sheet) */}
+      {sheetOpen && (
+        <aside className="ighq-panel ighq-sheet" aria-label="Growthora service desk">
+          <div className="ighq-sheet-bar">
+            <strong>Growthora Service Desk</strong>
             <button
               type="button"
-              className="ighq-btn ighq-pri ighq-sm"
-              onClick={() => setShowBookForm((v) => !v)}
+              aria-label="Close form"
+              onClick={() => simRef.current?.dismissSheet()}
             >
-              Book a consultation
-            </button>
-            <button
-              type="button"
-              className="ighq-btn ighq-sm"
-              onClick={() => {
-                setConsultDept(null);
-                setShowBookForm(false);
-                setBookErr("");
-                setBookStatus("");
-              }}
-            >
-              Close
+              ✕
             </button>
           </div>
+          <div className="ighq-scr">
+            {sheetStep === "form" && (
+              <form onSubmit={handleLeadSubmit} noValidate>
+                {formErr.length > 0 && (
+                  <div className="ighq-err" role="alert">
+                    {formErr.map((err) => (
+                      <div key={err}>{err}</div>
+                    ))}
+                  </div>
+                )}
+                <label htmlFor="hq-name">Visitor name *</label>
+                <input
+                  id="hq-name"
+                  autoComplete="name"
+                  value={leadForm.name}
+                  onChange={(e) => setField("name", e.target.value)}
+                />
+                <label htmlFor="hq-co">Company name *</label>
+                <input
+                  id="hq-co"
+                  value={leadForm.company}
+                  onChange={(e) => setField("company", e.target.value)}
+                />
+                <div className="ighq-row">
+                  <div>
+                    <label htmlFor="hq-mob">Mobile (optional)</label>
+                    <input
+                      id="hq-mob"
+                      inputMode="tel"
+                      placeholder="optional"
+                      value={leadForm.mobile}
+                      onChange={(e) => setField("mobile", e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="hq-em">Email (optional)</label>
+                    <input
+                      id="hq-em"
+                      type="email"
+                      placeholder="optional"
+                      value={leadForm.email}
+                      onChange={(e) => setField("email", e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="ighq-note">Needed only if you ask for a callback or booking.</div>
+                <div className="ighq-row">
+                  <div>
+                    <label htmlFor="hq-ind">Industry *</label>
+                    <select
+                      id="hq-ind"
+                      value={leadForm.industry}
+                      onChange={(e) => setField("industry", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {INDUSTRIES.map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="hq-stg">Business stage *</label>
+                    <select
+                      id="hq-stg"
+                      value={leadForm.stage}
+                      onChange={(e) => setField("stage", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {STAGES.map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="ighq-row">
+                  <div>
+                    <label htmlFor="hq-st">State</label>
+                    <input
+                      id="hq-st"
+                      list="hq-sts"
+                      value={leadForm.state}
+                      onChange={(e) => setField("state", e.target.value)}
+                    />
+                    <datalist id="hq-sts">
+                      {STATES.map((x) => (
+                        <option key={x} value={x} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label htmlFor="hq-ci">City</label>
+                    <input
+                      id="hq-ci"
+                      value={leadForm.city}
+                      onChange={(e) => setField("city", e.target.value)}
+                    />
+                  </div>
+                </div>
+                <label htmlFor="hq-cat">Service category *</label>
+                <select
+                  id="hq-cat"
+                  value={leadForm.cat}
+                  onChange={(e) => {
+                    setField("cat", e.target.value);
+                    setField("svc", "");
+                  }}
+                >
+                  <option value="">Select</option>
+                  {RANKED.map((id) => (
+                    <option key={id} value={id}>
+                      {DEPTS[id].n}
+                    </option>
+                  ))}
+                  <option value="unsure">Not sure — help me choose</option>
+                </select>
+                <label htmlFor="hq-svc">Specific service</label>
+                <select
+                  id="hq-svc"
+                  value={leadForm.svc}
+                  onChange={(e) => setField("svc", e.target.value)}
+                >
+                  <option value="">Select (optional)</option>
+                  {(leadForm.cat && DEPTS[leadForm.cat]
+                    ? [...DEPTS[leadForm.cat].svc, "Other / not listed"]
+                    : ["Other / not listed"]
+                  ).map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
 
-          {showBookForm && (
-            <div className="ighq-book-box">
-              <hr />
-              <strong>Request a callback</strong>
-              <label htmlFor="hq-bn">Name</label>
-              <input id="hq-bn" value={bookName} onChange={(e) => setBookName(e.target.value)} />
-              <label htmlFor="hq-bm">Mobile</label>
-              <input
-                id="hq-bm"
-                inputMode="tel"
-                value={bookMobile}
-                onChange={(e) => setBookMobile(e.target.value)}
-              />
-              <label htmlFor="hq-be">Email</label>
-              <input
-                id="hq-be"
-                value={bookEmail}
-                onChange={(e) => setBookEmail(e.target.value)}
-              />
-              <label htmlFor="hq-bt">Preferred time</label>
-              <select
-                id="hq-bt"
-                value={bookTime}
-                onChange={(e) => setBookTime(e.target.value)}
-              >
-                <option>Morning</option>
-                <option>Afternoon</option>
-                <option>Evening</option>
-              </select>
+                {leadForm.cat === "fin" && (
+                  <>
+                    <label>Funding type</label>
+                    <select
+                      value={leadForm.x.funding_type}
+                      onChange={(e) => setExtra("funding_type", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {[
+                        "Business loan",
+                        "Government grant",
+                        "Debt funding",
+                        "Equity funding",
+                        "CMA / DPR",
+                        "Investor pitch deck",
+                        "Not sure",
+                      ].map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                    <label>Approximate funding requirement</label>
+                    <select
+                      value={leadForm.x.funding_amt}
+                      onChange={(e) => setExtra("funding_amt", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {[
+                        "Up to ₹10 lakh",
+                        "₹10 lakh – ₹50 lakh",
+                        "₹50 lakh – ₹2 crore",
+                        "₹2 crore – ₹10 crore",
+                        "Above ₹10 crore",
+                        "Not decided",
+                      ].map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  </>
+                )}
+
+                {leadForm.cat === "reg" && (
+                  <>
+                    <label>Entity type</label>
+                    <select
+                      value={leadForm.x.entity}
+                      onChange={(e) => setExtra("entity", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {["Private Limited", "LLP", "OPC", "GST", "MSME / Udyam", "GeM", "Not sure"].map(
+                        (o) => (
+                          <option key={o}>{o}</option>
+                        )
+                      )}
+                    </select>
+                    <label>Existing registration status</label>
+                    <select
+                      value={leadForm.x.reg_status}
+                      onChange={(e) => setExtra("reg_status", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {[
+                        "Nothing registered yet",
+                        "Already have some registrations",
+                        "Registered, need another registration",
+                      ].map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  </>
+                )}
+
+                {leadForm.cat === "brand" && (
+                  <>
+                    <label>Website / marketing requirement</label>
+                    <select
+                      value={leadForm.x.brand_need}
+                      onChange={(e) => setExtra("brand_need", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {[
+                        "Website development",
+                        "Logo design",
+                        "SEO",
+                        "Social media",
+                        "Digital marketing",
+                        "Performance advertising",
+                        "Mobile / app development",
+                      ].map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                    <label>Estimated project budget</label>
+                    <select
+                      value={leadForm.x.budget}
+                      onChange={(e) => setExtra("budget", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {[
+                        "Under ₹50,000",
+                        "₹50,000 – ₹2 lakh",
+                        "₹2 lakh – ₹5 lakh",
+                        "Above ₹5 lakh",
+                        "Not decided",
+                      ].map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  </>
+                )}
+
+                {leadForm.cat === "cert" && (
+                  <>
+                    <label>Required certificate</label>
+                    <select
+                      value={leadForm.x.cert}
+                      onChange={(e) => setExtra("cert", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {[
+                        "DPIIT recognition",
+                        "Startup India",
+                        "ISO",
+                        "ZED",
+                        "FSSAI",
+                        "BIS",
+                        "DUNS",
+                        "Not sure",
+                      ].map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                    <label>Current certification status</label>
+                    <select
+                      value={leadForm.x.cert_status}
+                      onChange={(e) => setExtra("cert_status", e.target.value)}
+                    >
+                      <option value="">Select</option>
+                      {["None yet", "Applied / in progress", "Hold some, need more", "Renewal needed"].map(
+                        (o) => (
+                          <option key={o}>{o}</option>
+                        )
+                      )}
+                    </select>
+                  </>
+                )}
+
+                <label htmlFor="hq-desc">Requirement description</label>
+                <textarea
+                  id="hq-desc"
+                  rows={3}
+                  placeholder="Tell us what you need in a sentence or two"
+                  value={leadForm.desc}
+                  onChange={(e) => setField("desc", e.target.value)}
+                />
+                <div className="ighq-note">
+                  Please do not enter Aadhaar, PAN or bank details here.
+                </div>
+                <div className="ighq-form-btns">
+                  <button type="submit" className="ighq-btn ighq-pri ighq-sm">
+                    Find the right department
+                  </button>
+                  <button
+                    type="button"
+                    className="ighq-btn ighq-sm"
+                    onClick={() => {
+                      simRef.current?.dismissSheet();
+                      say("No problem — explore with the department menu below.", 5000);
+                    }}
+                  >
+                    Skip — just look around
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {sheetStep === "followup" && (
+              <div>
+                <h3>Let me ask one quick question</h3>
+                <p>What best describes what you are looking for?</p>
+                {FOLLOW.map(([txt, id]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="ighq-btn ighq-opt ighq-sm"
+                    onClick={() => {
+                      setRecData({
+                        primary: id,
+                        method: "followup",
+                        reason: `You told me: "${txt}".`,
+                        also: [],
+                        uncertain: false,
+                      });
+                      setSheetStep("rec");
+                    }}
+                  >
+                    {txt}
+                  </button>
+                ))}
+                <p className="ighq-note">
+                  Your answer only helps me pick a department — you can still change it.
+                </p>
+              </div>
+            )}
+
+            {sheetStep === "rec" && recData && (
+              <div>
+                <h3>We suggest: {DEPTS[recData.primary].n}</h3>
+                <p>{recData.reason}</p>
+                {recData.also?.length > 0 && (
+                  <p>
+                    You also mentioned needs handled by{" "}
+                    <strong>{recData.also.map((i) => DEPTS[i].n).join(", ")}</strong>. We will start
+                    with {DEPTS[recData.primary].n} — you can ask the expert about the rest.
+                  </p>
+                )}
+                {leadForm.cat === "brand" && appDev && (
+                  <p className="ighq-note">
+                    Mobile / app development is not in our listed service catalogue. We will pass
+                    your request to an expert to confirm the scope.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="ighq-btn ighq-pri ighq-sm"
+                  onClick={() => confirmDepartment(recData.primary)}
+                >
+                  Yes, guide me to {DEPTS[recData.primary].n}
+                </button>
+                <label htmlFor="hq-alt">Or pick a different department</label>
+                <select
+                  id="hq-alt"
+                  defaultValue={recData.primary}
+                  onChange={(e) => confirmDepartment(e.target.value)}
+                >
+                  {RANKED.map((i) => (
+                    <option key={i} value={i}>
+                      {DEPTS[i].n}
+                    </option>
+                  ))}
+                </select>
+                <p className="ighq-note">
+                  This is guidance only. Scheme eligibility and loan or grant approval are decided by
+                  the relevant authority or lender, never by this tool.
+                </p>
+                <button
+                  type="button"
+                  className="ighq-btn ighq-sm"
+                  onClick={() => setSheetStep("form")}
+                >
+                  ← Edit my details
+                </button>
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {/* Department Info / Documents Drawer (#consult) */}
+      {consultDept && activeDept && (
+        <aside className="ighq-panel ighq-consult" aria-label="Department information">
+          {consultView === "docsCard" ? (
+            <>
+              <h3>Documents for {activeLead?.svc || activeDept.n}</h3>
+              <p>Typically needed for your first step (your expert confirms the exact list):</p>
+              <ul>
+                {activeDept.docs.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+              <p className="ighq-note">
+                Please do not share Aadhaar, PAN or bank statements here. Uploads are optional,
+                consent-based and pre-checked by software only; authorised Growthora staff do the
+                final verification.
+              </p>
+              <div className="ighq-form-btns">
+                <button
+                  type="button"
+                  className="ighq-btn ighq-pri ighq-sm"
+                  onClick={() => {
+                    setConsultDept(null);
+                    simRef.current?.startTripDirect("docs", true);
+                  }}
+                >
+                  Continue to Documentation &amp; Verification
+                </button>
+                <button
+                  type="button"
+                  className="ighq-btn ighq-sm"
+                  onClick={() => {
+                    setConsultDept(null);
+                    simRef.current?.startTripDirect(consultDept, false);
+                  }}
+                >
+                  Skip for now — go to {activeDept.n}
+                </button>
+              </div>
+            </>
+          ) : consultView === "docsPanel" ? (
+            <>
+              <h3>Documentation &amp; Verification</h3>
+              <small>{DEPTS.docs.fl}</small>
+              <p>{DEPTS.docs.about}</p>
+              <p>
+                <strong>Checklist for {activeDept.n}:</strong>
+              </p>
+              <ul>
+                {activeDept.docs.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
               <label className="ighq-consent-label">
                 <input
                   type="checkbox"
-                  checked={bookConsent}
-                  onChange={(e) => setBookConsent(e.target.checked)}
+                  checked={docConsent}
+                  onChange={(e) => setDocConsent(e.target.checked)}
                 />
-                I agree to Growthora contacting me about this request and storing these details.
+                I consent to uploading these documents for preliminary checking and staff review.
               </label>
-              {bookErr && <div className="ighq-err">{bookErr}</div>}
-              <button
-                type="button"
-                className="ighq-btn ighq-pri ighq-sm"
-                onClick={handleBookSend}
-              >
-                Send request
-              </button>
-              {bookStatus && <p className="ighq-note">{bookStatus}</p>}
-            </div>
+              <input
+                type="file"
+                multiple
+                accept=".pdf,.png,.jpg,.jpeg"
+                onChange={(e) => setDocFiles([...e.target.files])}
+              />
+              <div className="ighq-note">
+                No Aadhaar, PAN or bank statements at this stage. Software only does preliminary
+                checks (OCR); staff verify finally.
+              </div>
+              {docErr && <div className="ighq-err">{docErr}</div>}
+              {docFiles.length > 0 && docConsent && (
+                <ul>
+                  {docFiles.map((f) => (
+                    <li key={f.name}>
+                      {f.name} ({Math.round(f.size / 1024)} KB) — ready for staff verification
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="ighq-form-btns">
+                <button
+                  type="button"
+                  className="ighq-btn ighq-sm"
+                  onClick={() => {
+                    if (!docConsent || !docFiles.length) {
+                      setDocErr("Tick consent and choose a file first.");
+                      return;
+                    }
+                    setDocErr("");
+                  }}
+                >
+                  Run preliminary check
+                </button>
+                <button
+                  type="button"
+                  className="ighq-btn ighq-pri ighq-sm"
+                  onClick={() => {
+                    setConsultDept(null);
+                    simRef.current?.startTripDirect(consultDept, false);
+                  }}
+                >
+                  Continue to {activeDept.n}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h3>{activeDept.n}</h3>
+              <small>{activeDept.fl}</small>
+              <p>{activeDept.about}</p>
+              {leadInfoForDept ? (
+                <p>
+                  <strong>Your requirement:</strong> {leadInfoForDept.svc || "General enquiry"}
+                  {leadInfoForDept.desc ? ` — ${leadInfoForDept.desc.slice(0, 150)}` : ""}
+                </p>
+              ) : (
+                <p className="ighq-note">Anonymous tour — nothing is saved.</p>
+              )}
+              <p>
+                <strong>Services here:</strong> {activeDept.svc.join(", ")}
+              </p>
+              {activeDept.docs.length > 0 ? (
+                <>
+                  <p>
+                    <strong>Documents typically needed:</strong>
+                  </p>
+                  <ul>
+                    {activeDept.docs.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p>No documents are needed for the first conversation.</p>
+              )}
+              <p>
+                <strong>Next steps:</strong>
+              </p>
+              <ol>
+                <li>Book a consultation with the expert.</li>
+                <li>The expert confirms scope and the exact documents.</li>
+                <li>Share documents via the secure, consent-based upload.</li>
+              </ol>
+
+              <div className="ighq-form-btns">
+                <button
+                  type="button"
+                  className="ighq-btn ighq-pri ighq-sm"
+                  onClick={() => setShowBookForm((v) => !v)}
+                >
+                  Book a consultation
+                </button>
+                <button
+                  type="button"
+                  className="ighq-btn ighq-sm"
+                  onClick={() => {
+                    setConsultDept(null);
+                    setShowBookForm(false);
+                    setBookErr("");
+                    setBookStatus("");
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+
+              {showBookForm && (
+                <div className="ighq-book-box">
+                  <hr />
+                  <strong>Request a callback</strong>
+                  {!activeLead && (
+                    <>
+                      <label htmlFor="hq-bn">Name</label>
+                      <input
+                        id="hq-bn"
+                        value={bookName}
+                        onChange={(e) => setBookName(e.target.value)}
+                      />
+                    </>
+                  )}
+                  <label htmlFor="hq-bm">Mobile</label>
+                  <input
+                    id="hq-bm"
+                    inputMode="tel"
+                    value={bookMobile}
+                    onChange={(e) => setBookMobile(e.target.value)}
+                  />
+                  <label htmlFor="hq-be">Email</label>
+                  <input
+                    id="hq-be"
+                    value={bookEmail}
+                    onChange={(e) => setBookEmail(e.target.value)}
+                  />
+                  <label htmlFor="hq-bt">Preferred time</label>
+                  <select
+                    id="hq-bt"
+                    value={bookTime}
+                    onChange={(e) => setBookTime(e.target.value)}
+                  >
+                    <option>Morning</option>
+                    <option>Afternoon</option>
+                    <option>Evening</option>
+                  </select>
+                  <label className="ighq-consent-label">
+                    <input
+                      type="checkbox"
+                      checked={bookConsent}
+                      onChange={(e) => setBookConsent(e.target.checked)}
+                    />
+                    I agree to Growthora contacting me about this request and storing these details.
+                  </label>
+                  {bookErr && <div className="ighq-err">{bookErr}</div>}
+                  <button
+                    type="button"
+                    className="ighq-btn ighq-pri ighq-sm"
+                    onClick={handleBookSend}
+                  >
+                    Send request
+                  </button>
+                  {bookStatus && <p className="ighq-note">{bookStatus}</p>}
+                </div>
+              )}
+            </>
           )}
         </aside>
+      )}
+
+      {/* Tour Complete Choice Overlay (#gend) */}
+      {showEndModal && (
+        <div className="ighq-end-overlay" role="dialog" aria-modal="true" aria-label="Tour complete">
+          <div className="ighq-panel ighq-end-card">
+            <h2>Tour complete</h2>
+            <p>Thank you for visiting Growthora Advisory.</p>
+            <div className="ighq-end-actions">
+              <button
+                type="button"
+                className="ighq-btn ighq-go"
+                onClick={() => simRef.current?.enterFreeExplore(false)}
+              >
+                Explore freely
+              </button>
+              <button
+                type="button"
+                className="ighq-btn"
+                onClick={() => simRef.current?.resetTour()}
+              >
+                Replay tour
+              </button>
+              <button
+                type="button"
+                className="ighq-btn"
+                onClick={() => simRef.current?.enterFreeExplore(true)}
+              >
+                Talk to Growthora
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Bottom Dock */}
       <div className="ighq-panel ighq-dock">
         <div className="ighq-dock-row">
-          {tourState === "TOUR_OUTSIDE" && (
+          {navMode === "tour" && tourState === "TOUR_OUTSIDE" && !introDoneUI && (
             <button
               type="button"
-              className="ighq-btn ighq-go"
-              onClick={() => simRef.current?.startTour()}
+              className="ighq-btn"
+              onClick={() => simRef.current?.skipIntro()}
             >
-              Enter office
+              Skip introduction
             </button>
           )}
 
-          {tourState === "TOUR_COMPLETE" && (
+          {navMode === "tour" && tourState === "TOUR_OUTSIDE" && introDoneUI && (
+            <>
+              <button
+                type="button"
+                className="ighq-btn ighq-go"
+                onClick={() => simRef.current?.startTour()}
+              >
+                Enter office
+              </button>
+              <button
+                type="button"
+                className="ighq-btn"
+                onClick={() => simRef.current?.resetTour()}
+              >
+                Replay introduction
+              </button>
+            </>
+          )}
+
+          {navMode === "tour" && tourState === "TOUR_FAREWELL" && (
+            <button
+              type="button"
+              className="ighq-btn ighq-go"
+              onClick={() => simRef.current?.leaveCabin()}
+            >
+              Go to the exit
+            </button>
+          )}
+
+          {navMode === "tour" && tourState === "TOUR_COMPLETE" && (
             <button
               type="button"
               className="ighq-btn ighq-go"
@@ -2030,6 +2699,7 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
                   e.target.value = "";
                   if (v) {
                     setConsultDept(v);
+                    setConsultView("info");
                     setShowBookForm(false);
                     setBookErr("");
                     setBookStatus("");
@@ -2050,11 +2720,78 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
             </>
           )}
 
-          {(tourState === "TOUR_OUTSIDE" || tourState === "TOUR_COMPLETE") && onScrollExplore && (
-            <button type="button" className="ighq-btn" onClick={onScrollExplore}>
-              Explore rooms ↓
-            </button>
+          {navMode === "orbit" && (
+            <>
+              <button
+                type="button"
+                className="ighq-btn ighq-go"
+                onClick={() => simRef.current?.enterFreeExplore(false)}
+              >
+                Enter building
+              </button>
+              <button
+                type="button"
+                className={`ighq-btn ${autoRotate ? "ighq-on" : ""}`}
+                onClick={() => {
+                  const next = !autoRotate;
+                  setAutoRotate(next);
+                  simRef.current?.setAuto(next);
+                }}
+              >
+                Auto-rotate: {autoRotate ? "on" : "off"}
+              </button>
+            </>
           )}
+
+          {navMode === "follow" && (
+            <>
+              <button
+                type="button"
+                className="ighq-btn"
+                disabled={freeWalking}
+                onClick={() => simRef.current?.goFreeDept("rcp")}
+              >
+                Reception
+              </button>
+              <select
+                className="ighq-dept-select"
+                aria-label="Explore a department"
+                defaultValue=""
+                disabled={freeWalking}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  e.target.value = "";
+                  if (v) simRef.current?.goFreeDept(v);
+                }}
+              >
+                <option value="">Explore a department…</option>
+                {FREE_EXPLORE_GROUPS.map(([grp, ids]) => (
+                  <optgroup key={grp} label={grp}>
+                    {ids.map((id) => (
+                      <option key={id} value={id}>
+                        {id === "rcp" ? "Reception" : id === "exit" ? "Exit" : DEPTS[id].n}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="ighq-btn"
+                disabled={freeWalking}
+                onClick={() => simRef.current?.startFreeExit()}
+              >
+                Exit
+              </button>
+            </>
+          )}
+
+          {(tourState === "TOUR_OUTSIDE" || tourState === "TOUR_COMPLETE" || navMode === "orbit") &&
+            onScrollExplore && (
+              <button type="button" className="ighq-btn" onClick={onScrollExplore}>
+                Explore rooms ↓
+              </button>
+            )}
         </div>
       </div>
     </section>
