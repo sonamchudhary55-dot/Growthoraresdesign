@@ -1340,7 +1340,7 @@ export function buildGrowthoraHQScene({ renderer, scene, cam, setEmpCount }) {
   B.add(sensor);
 
   /* ---------- EXIT GATE (right wing) ---------- */
-  let exitDoor = () => {};
+  let exitDoor = () => { };
   {
     const gx = 7.5;
     const gz = 5.7;
@@ -1555,26 +1555,43 @@ export function buildGrowthoraHQScene({ renderer, scene, cam, setEmpCount }) {
     return o;
   };
 
-  const wordT = tex(320, 96, (c) => {
-    c.fillStyle = "#14233f";
-    c.font = '700 58px "Trebuchet MS", Arial, sans-serif';
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText("Growthora", 160, 60, 310);
-    c.strokeStyle = "#e9660c";
-    c.lineWidth = 9;
-    c.beginPath();
-    c.moveTo(200, 26);
-    c.lineTo(285, 6);
-    c.stroke();
+  const wordT = tex(256, 256, (c) => {
+    const drawShirtBadge = () => {
+      c.clearRect(0, 0, 256, 256);
+      if (LOGO.naturalWidth) {
+        const tmp = document.createElement("canvas");
+        tmp.width = 256;
+        tmp.height = 256;
+        const tg = tmp.getContext("2d");
+        const k = 228 / Math.max(LOGO.naturalWidth, LOGO.naturalHeight);
+        const lw = LOGO.naturalWidth * k;
+        const lh = LOGO.naturalHeight * k;
+        tg.drawImage(LOGO, 128 - lw / 2, 128 - lh / 2, lw, lh);
+        const img = tg.getImageData(0, 0, 256, 256);
+        const d = img.data;
+        for (let p = 0; p < d.length; p += 4) {
+          if (d[p] > 232 && d[p + 1] > 232 && d[p + 2] > 232) d[p + 3] = 0;
+        }
+        tg.putImageData(img, 0, 0);
+        c.drawImage(tmp, 0, 0, 256, 256);
+      } else {
+        drawLogo(c, 128, 128, 118, 0);
+      }
+      if (c.canvas.t) c.canvas.t.needsUpdate = true;
+    };
+    drawShirtBadge();
+    if (!LOGO.complete || !LOGO.naturalWidth) {
+      LOGO.addEventListener("load", drawShirtBadge);
+    }
   });
   const wordM = new THREE.MeshBasicMaterial({
     map: wordT,
     transparent: true,
+    alphaTest: 0.14,
     depthWrite: false,
     toneMapped: false,
   });
-  const wordG = new THREE.PlaneGeometry(0.135, 0.042);
+  const wordG = new THREE.PlaneGeometry(0.118, 0.118);
 
   const lathe = (a) => new THREE.LatheGeometry(a.map((p) => new THREE.Vector2(...p)), 20);
   const TORM = lathe([
@@ -1758,8 +1775,8 @@ export function buildGrowthoraHQScene({ renderer, scene, cam, setEmpCount }) {
 
     if (rRole === "staff" || rRole === "hr") {
       const w = new THREE.Mesh(wordG, wordM);
-      w.position.set(0.07, 1.235, fz + 0.006);
-      w.rotation.y = 0.3;
+      w.position.set(0.068, 1.235, fz + 0.008);
+      w.rotation.y = 0.28;
       b.add(w);
     }
     if (rRole === "rec" || rRole === "hr") {
@@ -2192,10 +2209,10 @@ export function buildGrowthoraHQScene({ renderer, scene, cam, setEmpCount }) {
   };
 
   /* ---------- FIRST FLOOR: CONFERENCE, DIGITAL MARKETING ---------- */
-  let ledDraw = () => {};
-  let dashDraw = () => {};
-  let founderLedDraw = () => {};
-  let opsLedDraw = () => {};
+  let ledDraw = () => { };
+  let dashDraw = () => { };
+  let founderLedDraw = () => { };
+  let opsLedDraw = () => { };
   const videos = [];
   {
     const Y = 3.2;
@@ -2403,39 +2420,103 @@ export function buildGrowthoraHQScene({ renderer, scene, cam, setEmpCount }) {
       addDmLaptop(lx, lz, lRot, idx);
     });
 
-    // Live animated Digital Marketing work screens on all 7 employee laptops
+    // Live scrolling Growthora Advisory website (https://growthoraadvisory.com/) on all 7 Digital Marketing laptops
     {
       let lastDmLap = -1;
       dashDraw = (t) => {
-        if (Math.abs(t - lastDmLap) < 0.2) return;
+        if (Math.abs(t - lastDmLap) < 0.16) return;
         lastDmLap = t;
         dmScrCanvases.forEach(({ g, t: mt, idx }) => {
-          const darkMode = idx % 2 === 0;
-          g.fillStyle = darkMode ? "#0b172c" : "#ffffff";
-          g.fillRect(0, 0, 256, 160);
-          g.fillStyle = "#e9660c";
+          // Browser chrome + URL bar
+          g.fillStyle = "#f1f5f9";
           g.fillRect(0, 0, 256, 20);
           g.fillStyle = "#ffffff";
-          g.font = '700 10px "Trebuchet MS", sans-serif';
+          g.fillRect(28, 3, 218, 14);
+          g.fillStyle = "#e9660c";
+          g.fillRect(8, 7, 6, 6);
+          g.fillStyle = "#334155";
+          g.font = '600 8px "Trebuchet MS", sans-serif';
           g.textAlign = "left";
-          g.fillText(["SEO ANALYTICS", "AD CAMPAIGNS", "SOCIAL GROWTH", "CONTENT HUB"][idx % 4], 10, 14);
-          // Animated live bars + rising trend line
-          for (let b = 0; b < 5; b++) {
-            const h = 22 + ((Math.sin(t * 1.9 + idx + b * 0.9) + 1) * 0.5) * 62;
-            g.fillStyle = ["#e9660c", "#38bdf8", "#22c55e", "#f59e0b", "#a78bfa"][(b + idx) % 5];
-            g.fillRect(22 + b * 44, 128 - h, 26, h);
-          }
-          g.strokeStyle = darkMode ? "#f8fafc" : "#0e2244";
-          g.lineWidth = 2.5;
+          g.fillText("growthoraadvisory.com", 34, 13);
+
+          // Scrolling Growthora webpage content
+          const scrollY = ((t * 14 + idx * 18) % 110);
+          g.save();
           g.beginPath();
-          for (let b = 0; b < 5; b++) {
-            const py = 96 - b * 12 + Math.sin(t * 2.2 + b + idx) * 8;
-            if (b) g.lineTo(35 + b * 44, py);
-            else g.moveTo(35, py);
-          }
-          g.stroke();
-          g.fillStyle = darkMode ? "rgba(255,255,255,0.18)" : "rgba(15,23,42,0.14)";
-          g.fillRect(22, 138, 130 + Math.sin(t * 3 + idx) * 35, 8);
+          g.rect(0, 20, 256, 140);
+          g.clip();
+          g.translate(0, 20 - scrollY);
+
+          // Page background
+          g.fillStyle = "#fffaf5";
+          g.fillRect(0, 0, 256, 260);
+
+          // Website navbar
+          g.fillStyle = "#ffffff";
+          g.fillRect(0, 0, 256, 22);
+          g.fillStyle = "#0d1836";
+          g.font = '700 10px "Trebuchet MS", sans-serif';
+          g.fillText("Growthora", 10, 14);
+          g.fillStyle = "#e9660c";
+          g.fillRect(198, 5, 48, 12);
+          g.fillStyle = "#ffffff";
+          g.font = '700 7px "Trebuchet MS", sans-serif';
+          g.fillText("1800 410", 204, 13);
+
+          // Hero section
+          g.fillStyle = "#0d1836";
+          g.font = '700 12px "Trebuchet MS", sans-serif';
+          g.fillText("The One Stop Growth Partner", 10, 42);
+          g.fillStyle = "#e9660c";
+          g.font = '700 11px "Trebuchet MS", sans-serif';
+          g.fillText("MSME & Startup Advisory", 10, 56);
+          g.fillStyle = "#64748b";
+          g.font = '500 7.5px "Trebuchet MS", sans-serif';
+          g.fillText("Funding · Registration · Branding", 10, 69);
+          g.fillStyle = "#e9660c";
+          g.fillRect(10, 76, 76, 14);
+          g.fillStyle = "#ffffff";
+          g.font = '700 7.5px "Trebuchet MS", sans-serif';
+          g.fillText("Explore Services", 16, 85);
+
+          // Right hero card
+          g.fillStyle = "#0e2244";
+          g.fillRect(166, 32, 80, 58);
+          g.fillStyle = "#f97316";
+          g.fillRect(174, 42, 34, 6);
+          g.fillStyle = "#38bdf8";
+          g.fillRect(174, 54, 58, 6);
+          g.fillStyle = "#22c55e";
+          g.fillRect(174, 66, 46, 6);
+
+          // Services grid section
+          g.fillStyle = "#0d1836";
+          g.font = '700 9.5px "Trebuchet MS", sans-serif';
+          g.fillText("Our Core Services", 10, 112);
+          ["Funding", "Branding", "Digital"].forEach((lbl, ci) => {
+            const cx = 10 + ci * 80;
+            g.fillStyle = "#ffffff";
+            g.fillRect(cx, 120, 72, 46);
+            g.fillStyle = "#fed7aa";
+            g.fillRect(cx, 120, 72, 10);
+            g.fillStyle = "#0d1836";
+            g.font = '700 8px "Trebuchet MS", sans-serif';
+            g.fillText(lbl, cx + 6, 144);
+            g.fillStyle = "#94a3b8";
+            g.fillRect(cx + 6, 152, 50, 4);
+          });
+
+          // Schemes / stats band
+          g.fillStyle = "#0d1836";
+          g.fillRect(0, 176, 256, 46);
+          g.fillStyle = "#ffffff";
+          g.font = '700 9px "Trebuchet MS", sans-serif';
+          g.fillText("CGTMSE · PMEGP · Startup India", 10, 196);
+          g.fillStyle = "#f97316";
+          g.font = '600 8px "Trebuchet MS", sans-serif';
+          g.fillText("growthoraadvisory.com", 10, 210);
+          g.restore();
+
           mt.needsUpdate = true;
         });
       };
@@ -3439,11 +3520,11 @@ export function buildGrowthoraHQScene({ renderer, scene, cam, setEmpCount }) {
         const bindVideoTex = () => {
           ledMesh.material.map = vTex;
           ledMesh.material.needsUpdate = true;
-          vid.play().catch(() => {});
+          vid.play().catch(() => { });
         };
         vid.addEventListener("loadeddata", bindVideoTex);
         vid.addEventListener("canplay", bindVideoTex);
-        vid.play().catch(() => {});
+        vid.play().catch(() => { });
         videos.push(vid);
 
         const slides = [
@@ -3608,7 +3689,7 @@ export function buildGrowthoraHQScene({ renderer, scene, cam, setEmpCount }) {
 
   /* ---------- MANAGEMENT FLOOR CORRIDOR & CABIN DOORS ---------- */
   const mDoors = [];
-  let gateSign = () => {};
+  let gateSign = () => { };
   {
     const Y = 6.4;
     const navy = M(0x0e2244);

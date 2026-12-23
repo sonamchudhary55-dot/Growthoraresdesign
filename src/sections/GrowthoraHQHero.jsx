@@ -521,8 +521,8 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         n > sim.cur
           ? ROUNDED_STOPS[n - 1][2]
           : [...ROUNDED_STOPS[sim.cur - 1][2]]
-              .reverse()
-              .concat(n ? [ROUNDED_STOPS[n - 1][2].slice(-1)[0]] : []);
+            .reverse()
+            .concat(n ? [ROUNDED_STOPS[n - 1][2].slice(-1)[0]] : []);
       const pts = n === 1 && sim.cur === 0 ? pts0.slice(4) : pts0;
       const route = [host.g.position.toArray()];
       pts.forEach((p) => {
@@ -534,10 +534,50 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         }
         route.push(p);
       });
-      setTrail(roundRoute([client.g.position.toArray(), ...route.slice(1)]));
+      const clientWaypoints = n === 1 && sim.cur === 0 ? route.slice(2) : route.slice(1);
+      setTrail(roundRoute([client.g.position.toArray(), ...clientWaypoints]));
       sim.ct = sim.trail;
       sim.cc = sim.cum;
-      setTrail(roundRoute(route));
+
+      // If receptionist's first leg passes straight through the client, add a clean side-step bypass so she walks beside the client
+      const hostRoute = [...route];
+      if (!(n === 1 && sim.cur === 0) && hostRoute.length > 1) {
+        const h0 = P(hostRoute[0]);
+        const h1 = P(hostRoute[1]);
+        const c0 = client.g.position.clone();
+        const seg = h1.clone().sub(h0);
+        seg.y = 0;
+        const segLen = seg.length();
+        if (segLen > 0.25 && Math.abs(c0.y - h0.y) < 0.8) {
+          const dir = seg.clone().divideScalar(segLen);
+          const rel = c0.clone().sub(h0);
+          rel.y = 0;
+          const along = rel.dot(dir);
+          const perpDist = Math.abs(rel.x * -dir.z + rel.z * dir.x);
+          if (along > -0.15 && along < segLen + 0.2 && perpDist < 0.65) {
+            const pA = new THREE.Vector3(-dir.z, 0, dir.x);
+            const pB = new THREE.Vector3(dir.z, 0, -dir.x);
+            const candA = h0.clone().addScaledVector(pA, 0.62);
+            const candB = h0.clone().addScaledVector(pB, 0.62);
+            // Prefer stepping toward the open center aisle (smaller |x| when inside side wings)
+            const side =
+              Math.abs(h0.x) > 4
+                ? Math.abs(candA.x) < Math.abs(candB.x)
+                  ? pA
+                  : pB
+                : candA.distanceTo(c0) >= candB.distanceTo(c0)
+                  ? pA
+                  : pB;
+            const b1 = h0.clone().addScaledVector(side, 0.58).addScaledVector(dir, Math.min(0.45, segLen * 0.35));
+            const b2 = c0.clone().addScaledVector(side, 0.58).addScaledVector(dir, 0.35);
+            b1.y = h0.y;
+            b2.y = h0.y;
+            hostRoute.splice(1, 0, b1.toArray(), b2.toArray());
+          }
+        }
+      }
+
+      setTrail(roundRoute(hostRoute));
       sim.hs = 0;
       sim.vs = 0;
       sim.talk = false;
@@ -836,8 +876,7 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         sim.fRcpTalk = true;
         const n = DEPTS[id].n;
         say(
-          `Thank you for sharing your requirements. Based on your business needs, we recommend ${
-            TO_SALES.includes(id) ? `our Sales team for ${n}` : `visiting our ${n} department`
+          `Thank you for sharing your requirements. Based on your business needs, we recommend ${TO_SALES.includes(id) ? `our Sales team for ${n}` : `visiting our ${n} department`
           }. Let me guide you to the right expert.`,
           8000
         );
@@ -1023,7 +1062,7 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         sim.tL.set(0, 4.8, 0);
         cap(
           ["Front view", "Left side", "Rear view", "Right side", "Front view"][
-            (Math.round(-th / 1.5707963) + 4) % 4
+          (Math.round(-th / 1.5707963) + 4) % 4
           ]
         );
       } else {
@@ -1473,10 +1512,10 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
         const near = d.exit
           ? sim.state === "TOUR_EXIT" && Math.abs(client.g.position.z - 4.7) < 1.8
           : [client, host].some(
-              (p) =>
-                Math.abs(p.g.position.y - d.y) < 0.5 &&
-                Math.hypot(p.g.position.x - d.x, p.g.position.z - d.z) < 1.4
-            );
+            (p) =>
+              Math.abs(p.g.position.y - d.y) < 0.5 &&
+              Math.hypot(p.g.position.x - d.x, p.g.position.z - d.z) < 1.4
+          );
         d.o = cl(d.o + (near ? dt * 3 : -dt * 3), 0, 1);
         d.leaf.position.x = d.o * d.slide;
       });
@@ -1714,7 +1753,7 @@ export default function GrowthoraHQHero({ onScrollExplore }) {
   useEffect(() => {
     return () => {
       if (audioRef.current) {
-        audioRef.current.close().catch(() => {});
+        audioRef.current.close().catch(() => { });
         audioRef.current = null;
       }
     };
